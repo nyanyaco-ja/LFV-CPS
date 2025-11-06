@@ -1,0 +1,132 @@
+import tkinter as tk
+from tkinter import filedialog, scrolledtext
+import subprocess
+import threading
+import os
+import sys
+
+class App(tk.Tk):
+    def __init__(self):
+        super().__init__()
+        self.title("LFV-CPS: AI Forgery Proof System")
+        self.geometry("800x600")
+
+        # --- Variables ---
+        self.local_dir = tk.StringVar()
+        self.global_csv = tk.StringVar()
+        self.db_path = tk.StringVar(value=os.path.join(os.getcwd(), 'lfv_analysis.db'))
+
+        # --- Widgets ---
+        # Frame for inputs
+        input_frame = tk.Frame(self, padx=10, pady=10)
+        input_frame.pack(fill='x', side='top')
+
+        # Local Dir
+        tk.Label(input_frame, text="Local CSV Root Dir:").grid(row=0, column=0, sticky='w', padx=5, pady=2)
+        tk.Entry(input_frame, textvariable=self.local_dir, width=80).grid(row=0, column=1, sticky='ew')
+        tk.Button(input_frame, text="Browse...", command=self.browse_local_dir).grid(row=0, column=2, padx=5)
+
+        # Global CSV
+        tk.Label(input_frame, text="Global CSV Path:").grid(row=1, column=0, sticky='w', padx=5, pady=2)
+        tk.Entry(input_frame, textvariable=self.global_csv, width=80).grid(row=1, column=1, sticky='ew')
+        tk.Button(input_frame, text="Browse...", command=self.browse_global_csv).grid(row=1, column=2, padx=5)
+
+        # DB Path
+        tk.Label(input_frame, text="Database Path:").grid(row=2, column=0, sticky='w', padx=5, pady=2)
+        tk.Entry(input_frame, textvariable=self.db_path, width=80).grid(row=2, column=1, sticky='ew')
+
+        input_frame.grid_columnconfigure(1, weight=1)
+
+        # Frame for buttons
+        button_frame = tk.Frame(self, pady=5)
+        button_frame.pack(fill='x', side='top')
+
+        self.import_button = tk.Button(button_frame, text="1. Run Data Import", command=self.run_import, width=20, height=2)
+        self.import_button.pack(side='left', padx=10)
+
+        self.analyze_button = tk.Button(button_frame, text="2. Run Analysis", command=self.run_analysis, width=20, height=2)
+        self.analyze_button.pack(side='left', padx=10)
+
+        # Frame for output
+        output_frame = tk.Frame(self, padx=10, pady=10)
+        output_frame.pack(fill='both', expand=True)
+
+        self.output_text = scrolledtext.ScrolledText(output_frame, wrap=tk.WORD, state='disabled')
+        self.output_text.pack(fill='both', expand=True)
+
+    def browse_local_dir(self):
+        path = filedialog.askdirectory(title="Select Local CSV Root Directory")
+        if path:
+            self.local_dir.set(path)
+
+    def browse_global_csv(self):
+        path = filedialog.askopenfilename(title="Select Global CSV File", filetypes=[("CSV files", "*.csv"), ("All files", "*.*")] )
+        if path:
+            self.global_csv.set(path)
+
+    def run_import(self):
+        cmd = [
+            sys.executable, # Use the current python interpreter
+            'cli.py', 'import',
+            '--local_root_dir', self.local_dir.get(),
+            '--global_csv_path', self.global_csv.get(),
+            '--db_path', self.db_path.get()
+        ]
+        self.run_command(cmd)
+
+    def run_analysis(self):
+        cmd = [
+            sys.executable,
+            'cli.py', 'analyze',
+            '--db_path', self.db_path.get(),
+            '--output_csv', 'LFV_Proof_Summary.csv'
+        ]
+        self.run_command(cmd)
+
+    def run_command(self, cmd):
+        if not cmd[4]: # Check if local_dir or db_path is empty
+            self.log_message("Error: Please provide all required paths.")
+            return
+
+        self.log_message(f"Running command: {' '.join(cmd)}\n")
+        self.import_button.config(state='disabled')
+        self.analyze_button.config(state='disabled')
+
+        # Run the command in a separate thread to keep the GUI responsive
+        thread = threading.Thread(target=self._execute_subprocess, args=(cmd,))
+        thread.start()
+
+    def _execute_subprocess(self, cmd):
+        try:
+            # Force the subprocess to use UTF-8 for its output
+            env = os.environ.copy()
+            env['PYTHONIOENCODING'] = 'utf-8'
+
+            process = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding='utf-8', creationflags=subprocess.CREATE_NO_WINDOW, env=env)
+            
+            for line in iter(process.stdout.readline, ''):
+                self.log_message(line)
+            
+            process.stdout.close()
+            process.wait()
+        except Exception as e:
+            self.log_message(f"\nError executing command: {e}\n")
+        finally:
+            self.after(100, self.enable_buttons)
+
+    def log_message(self, message):
+        def _log():
+            self.output_text.config(state='normal')
+            self.output_text.insert(tk.END, message)
+            self.output_text.see(tk.END)
+            self.output_text.config(state='disabled')
+        # Schedule the GUI update on the main thread
+        self.after(0, _log)
+
+    def enable_buttons(self):
+        self.import_button.config(state='normal')
+        self.analyze_button.config(state='normal')
+
+if __name__ == "__main__":
+    app = App()
+    app.mainloop()
