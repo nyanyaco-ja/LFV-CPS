@@ -1,0 +1,82 @@
+import argparse
+import os
+import subprocess
+import sys
+from database import create_tables, get_db_connection
+from data_importer import import_local_csvs, import_global_csv
+
+def main():
+    parser = argparse.ArgumentParser(description="LFV-CPS: AI Forgery Proof System")
+    subparsers = parser.add_subparsers(dest='command', required=True, help='Available commands')
+
+    # --- Import Command ---
+    parser_import = subparsers.add_parser('import', help='Import data from CSV files into the database.')
+    parser_import.add_argument('--local_root_dir', required=True, help='Root directory containing local CSV files.')
+    parser_import.add_argument('--global_csv_path', required=True, help='Path to the global CSV file.')
+    parser_import.add_argument('--db_path', default='lfv_analysis.db', help='Path to the SQLite database file.')
+
+    # --- Analyze Command (to be implemented) ---
+    parser_analyze = subparsers.add_parser('analyze', help='Run analysis on the database.')
+    parser_analyze.add_argument('--db_path', default='lfv_analysis.db', help='Path to the SQLite database file.')
+    parser_analyze.add_argument('--output_csv', default='LFV_Proof_Summary.csv', help='Path for the output summary CSV.')
+
+    args = parser.parse_args()
+
+    if args.command == 'import':
+        print(f"Database will be created at: {args.db_path}")
+        # データベースとテーブルをセットアップ
+        conn = get_db_connection(args.db_path)
+        create_tables(conn)
+        conn.close()
+        
+        # データのインポートを実行
+        import_local_csvs(args.local_root_dir, args.db_path)
+        condition_name = os.path.basename(os.path.normpath(args.local_root_dir))
+        import_global_csv(args.global_csv_path, condition_name, args.db_path)
+        
+        print("\nData import process finished.")
+
+    elif args.command == 'analyze':
+        intermediate_csv = 'local_summary.csv'
+        
+        print("--- Step 1: Running Data Extraction ---")
+        extractor_cmd = [
+            sys.executable,
+            'data_extractor.py',
+            '--db_path', args.db_path,
+            '--output_csv', intermediate_csv
+        ]
+        # Using subprocess.run to execute the script
+        extractor_result = subprocess.run(extractor_cmd, capture_output=True, text=True, encoding='utf-8')
+        
+        print(extractor_result.stdout)
+        if extractor_result.stderr:
+            print(extractor_result.stderr, file=sys.stderr)
+
+        if extractor_result.returncode != 0:
+            print("\nData extraction failed. Aborting analysis.")
+            return
+
+        print("\n--- Step 2: Running Final Analysis ---")
+        analyzer_cmd = [
+            sys.executable,
+            'final_analyzer.py',
+            '--input_csv', intermediate_csv,
+            '--db_path', args.db_path,
+            '--output_csv', args.output_csv
+        ]
+        # Using subprocess.run to execute the script
+        analyzer_result = subprocess.run(analyzer_cmd, capture_output=True, text=True, encoding='utf-8')
+
+        print(analyzer_result.stdout)
+        if analyzer_result.stderr:
+            print(analyzer_result.stderr, file=sys.stderr)
+
+        if analyzer_result.returncode != 0:
+            print("\nFinal analysis failed.")
+            return
+            
+        print("\nAnalysis pipeline finished successfully.")
+
+if __name__ == '__main__':
+    main()
