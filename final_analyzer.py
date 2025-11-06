@@ -9,37 +9,80 @@ from database import get_db_connection
 IMAGE_WIDTH = 1024
 IMAGE_HEIGHT = 1024
 
+def _run_regression(y, X, model_name="Linear"):
+    """Helper function to run OLS regression and return formatted results."""
+    if X.empty or y.empty:
+        print(f"  > Warning: Data for {model_name} regression is empty.")
+        return None, None, None
+
+    # Drop columns with all NaN values from X before regression
+    X = X.dropna(axis=1, how='all')
+    # Drop rows with NaN values from X or y
+    combined = pd.concat([y, X], axis=1).dropna()
+    if combined.empty:
+        print(f"  > Warning: Data for {model_name} regression is empty after dropping NaNs.")
+        return None, None, None
+    y = combined.iloc[:, 0]
+    X = combined.iloc[:, 1:]
+
+    if X.shape[1] == 0: # No independent variables left
+        print(f"  > Warning: No independent variables left for {model_name} regression after dropping NaNs.")
+        return None, None, None
+
+    try:
+        model = sm.OLS(y, X).fit()
+    except Exception as e:
+        print(f"  > Error running {model_name} regression: {e}")
+        return None, None, None
+
+    summary_df = model.summary2().tables[1]
+    # model_stats_df = model.summary2().tables[0] # Not directly used here, but model object has r_squared
+
+    # Rename columns for clarity
+    summary_df = summary_df.rename(columns={'Coef.': 'Coefficient', 'Std.Err.': 'Std_Error', 't': 't_value', 'P>|t|': 'p_value'})
+    
+    # Extract R-squared and Adjusted R-squared from model object
+    r_squared = model.rsquared
+    adj_r_squared = model.rsquared_adj
+
+    return summary_df, {'r_squared': r_squared, 'adj_r_squared': adj_r_squared}, model
+
+def _add_quadratic_terms(X_df):
+    """Add quadratic terms for all numeric columns in X_df."""
+    X_quad = X_df.copy()
+    for col in X_df.select_dtypes(include=np.number).columns:
+        X_quad[f'{col}_sq'] = X_quad[col]**2
+    return X_quad
+
 def find_significant_factors(df_merged):
-    """Analysis A: Identify significant factors for Z using multiple regression."""
+    """Analysis A: Identify significant factors for Z using multiple regression (Linear and Non-linear)."""
     print("Finding significant factors for quality degradation (Z)...")
     
     if df_merged.empty:
-        print("  > Warning: Data for regression analysis is empty.")
+        print("  > Warning: Data for Z regression analysis is empty.")
         return None
 
-    # Dependent variable (y) and independent variables (X)
     y = df_merged['Z_Shallow_Pct']
-    # Drop identifiers and other variables not used as factors
-    X = df_merged.drop(columns=[
+    X_base = df_merged.drop(columns=[
         'id', 'condition_name', 'model_id', 'image_id', 'processing_type', 
         'Z_Shallow_Pct', 'X1_row', 'X1_col', 'region', 'distance_from_center'
-    ], errors='ignore') # Use errors='ignore' as some columns might not exist yet
-    X = sm.add_constant(X)
-    
-    # Convert data types
-    X = X.astype(float)
-    y = y.astype(float)
+    ], errors='ignore')
+    X_base = sm.add_constant(X_base)
 
-    model = sm.OLS(y, X).fit()
-    
-    r_squared = model.rsquared
-    significant_factors = model.pvalues[model.pvalues < 0.05].to_dict()
-    
-    print(f"  > R-squared: {r_squared:.4f}")
-    num_sig_factors = len([k for k in significant_factors if k != 'const'])
-    print(f"  > Found {num_sig_factors} significant factors (p < 0.05).")
-    
-    return {"r_squared_Z": r_squared, "significant_factors_Z": significant_factors}
+    # --- Linear Model ---
+    print("  > Running Linear Regression for Z...")
+    linear_summary_df, linear_model_stats, linear_model_Z = _run_regression(y, X_base.copy(), "Z_Linear")
+
+    # --- Non-linear Model (with quadratic terms) ---
+    print("  > Running Non-linear Regression (Quadratic) for Z...")
+    X_nonlinear = _add_quadratic_terms(X_base.drop(columns=['const'], errors='ignore'))
+    X_nonlinear = sm.add_constant(X_nonlinear) # Add constant back after adding quadratic terms
+    nonlinear_summary_df, nonlinear_model_stats, nonlinear_model_Z = _run_regression(y, X_nonlinear.copy(), "Z_Nonlinear")
+
+    return {
+        'linear_summary': linear_summary_df, 'linear_stats': linear_model_stats, 'linear_model': linear_model_Z,
+        'nonlinear_summary': nonlinear_summary_df, 'nonlinear_stats': nonlinear_model_stats, 'nonlinear_model': nonlinear_model_Z
+    }
 
 def test_spatial_bias(df_merged):
     """Analysis B: Evaluate spatial bias of X1 coordinates using Chi-squared test."""
@@ -67,50 +110,56 @@ def test_spatial_bias(df_merged):
     })
 
     # Chi-squared test
-    chi2, p_value = chisquare(f_obs=observed_counts, f_exp=expected_counts)
+    # Ensure observed_counts and expected_counts have the same index and are non-negative
+    # Handle cases where a region might have 0 observed counts but non-zero expected
+    combined_index = observed_counts.index.union(expected_counts.index)
+    f_obs = observed_counts.reindex(combined_index, fill_value=0)
+    f_exp = expected_counts.reindex(combined_index, fill_value=0)
+
+    # Filter out categories where expected count is zero to avoid division by zero in chi-square
+    valid_indices = f_exp > 0
+    f_obs = f_obs[valid_indices]
+    f_exp = f_exp[valid_indices]
+
+    if f_obs.empty or f_exp.empty or len(f_obs) < 2: # Chi-square needs at least 2 categories
+        print("  > Warning: Not enough valid data for Chi-squared test after filtering.")
+        return None
+
+    chi2, p_value = chisquare(f_obs=f_obs, f_exp=f_exp)
     
     print(f"  > Chi-squared: {chi2:.4f}, p-value: {p_value:.4g}")
     
-    return {"chi2_statistic": chi2, "p_value": p_value}
+    return {"chi2_statistic": chi2, "p_value": p_value, "observed": observed_counts.to_dict(), "expected": expected_counts.to_dict()}
 
 def find_spatial_bias_factors(df_merged):
-    """Analysis C: Find factors causing spatial bias using multiple regression."""
+    """Analysis C: Find factors causing spatial bias using multiple regression (Linear and Non-linear)."""
     print("Finding factors for spatial bias (Distance from center)...")
     
     if df_merged.empty:
         print("  > Warning: Data for spatial bias factor analysis is empty.")
         return None
 
-    # Dependent variable (Y) is 'distance_from_center', already calculated in main
     y = df_merged['distance_from_center']
-
-    # Independent variables (X) are the same global factors
-    X = df_merged.drop(columns=[
+    X_base = df_merged.drop(columns=[
         'id', 'condition_name', 'model_id', 'image_id', 'processing_type', 
         'Z_Shallow_Pct', 'X1_row', 'X1_col', 'region', 'distance_from_center'
     ], errors='ignore')
-    X = sm.add_constant(X)
-    
-    # Convert data types
-    X = X.astype(float)
-    y = y.astype(float)
+    X_base = sm.add_constant(X_base)
 
-    # Run regression analysis
-    model = sm.OLS(y, X).fit()
-    
-    r_squared = model.rsquared
-    pvalues = model.pvalues
-    params = model.params
-    significant_factors = pvalues[pvalues < 0.05]
-    
-    # Extract coefficients of significant factors
-    significant_coeffs = params[significant_factors.index].to_dict()
+    # --- Linear Model ---
+    print("  > Running Linear Regression for Spatial Bias...")
+    linear_summary_df, linear_model_stats, linear_model_spatial = _run_regression(y, X_base.copy(), "Spatial_Linear")
 
-    print(f"  > R-squared for spatial bias: {r_squared:.4f}")
-    num_sig_factors = len([k for k in significant_coeffs if k != 'const'])
-    print(f"  > Found {num_sig_factors} significant factors for spatial bias (p < 0.05).")
-    
-    return {"r_squared_spatial": r_squared, "significant_coeffs_spatial": significant_coeffs}
+    # --- Non-linear Model (with quadratic terms) ---
+    print("  > Running Non-linear Regression (Quadratic) for Spatial Bias...")
+    X_nonlinear = _add_quadratic_terms(X_base.drop(columns=['const'], errors='ignore'))
+    X_nonlinear = sm.add_constant(X_nonlinear) # Add constant back after adding quadratic terms
+    nonlinear_summary_df, nonlinear_model_stats, nonlinear_model_spatial = _run_regression(y, X_nonlinear.copy(), "Spatial_Nonlinear")
+
+    return {
+        'linear_summary': linear_summary_df, 'linear_stats': linear_model_stats, 'linear_model': linear_model_spatial,
+        'nonlinear_summary': nonlinear_summary_df, 'nonlinear_stats': nonlinear_model_stats, 'nonlinear_model': nonlinear_model_spatial
+    }
 
 def main():
     parser = argparse.ArgumentParser(description="Perform final analysis on extracted LFV-CPS data.")
@@ -147,27 +196,57 @@ def main():
     df_merged['distance_from_center'] = distances
 
     # --- Run All Analyses ---
-    regression_results_Z = find_significant_factors(df_merged.copy()) # Pass copy to avoid side effects
+    print("\n--- Running Z-Shallow_Pct Regression Analysis ---")
+    regression_results_Z = find_significant_factors(df_merged.copy()) 
+    print("\n--- Running Spatial Bias Chi-squared Test ---")
     spatial_bias_results = test_spatial_bias(df_merged.copy())
+    print("\n--- Running Spatial Bias Factor Regression Analysis ---")
     regression_results_spatial = find_spatial_bias_factors(df_merged.copy())
 
     # --- Aggregate and Save Results ---
     summary = {}
+    # Z Regression Results
     if regression_results_Z:
-        summary['Z_regression_r_squared'] = regression_results_Z['r_squared_Z']
-        sig_factors_Z = {k: v for k, v in regression_results_Z['significant_factors_Z'].items() if k != 'const'}
-        summary['Z_regression_significant_factors_count'] = len(sig_factors_Z)
-        summary['Z_regression_significant_factors'] = str(sig_factors_Z)
+        if regression_results_Z['linear_summary'] is not None:
+            summary['Z_linear_r_squared'] = regression_results_Z['linear_stats']['r_squared']
+            summary['Z_linear_adj_r_squared'] = regression_results_Z['linear_stats']['adj_r_squared']
+            regression_results_Z['linear_summary'].to_csv('Z_linear_regression_details.csv', index=True)
+            # Save residuals and fitted values for linear Z model
+            if regression_results_Z['linear_model'] is not None:
+                pd.DataFrame({
+                    'residuals': regression_results_Z['linear_model'].resid,
+                    'fitted_values': regression_results_Z['linear_model'].fittedvalues
+                }).to_csv('Z_linear_residuals_fitted.csv', index=False)
+                print("Z linear residuals and fitted values saved to Z_linear_residuals_fitted.csv")
 
+        if regression_results_Z['nonlinear_summary'] is not None:
+            summary['Z_nonlinear_r_squared'] = regression_results_Z['nonlinear_stats']['r_squared']
+            summary['Z_nonlinear_adj_r_squared'] = regression_results_Z['nonlinear_stats']['adj_r_squared']
+            regression_results_Z['nonlinear_summary'].to_csv('Z_nonlinear_regression_details.csv', index=True)
+
+    # Spatial Bias Chi-squared Results
     if spatial_bias_results:
         summary['spatial_bias_chi2'] = spatial_bias_results['chi2_statistic']
         summary['spatial_bias_p_value'] = spatial_bias_results['p_value']
 
+    # Spatial Regression Results
     if regression_results_spatial:
-        summary['spatial_regression_r_squared'] = regression_results_spatial['r_squared_spatial']
-        sig_coeffs_spatial = {k: v for k, v in regression_results_spatial['significant_coeffs_spatial'].items() if k != 'const'}
-        summary['spatial_regression_significant_factors_count'] = len(sig_coeffs_spatial)
-        summary['spatial_regression_coefficients'] = str(sig_coeffs_spatial)
+        if regression_results_spatial['linear_summary'] is not None:
+            summary['spatial_linear_r_squared'] = regression_results_spatial['linear_stats']['r_squared']
+            summary['spatial_linear_adj_r_squared'] = regression_results_spatial['linear_stats']['adj_r_squared']
+            regression_results_spatial['linear_summary'].to_csv('spatial_linear_regression_details.csv', index=True)
+            # Save residuals and fitted values for linear spatial model
+            if regression_results_spatial['linear_model'] is not None:
+                pd.DataFrame({
+                    'residuals': regression_results_spatial['linear_model'].resid,
+                    'fitted_values': regression_results_spatial['linear_model'].fittedvalues
+                }).to_csv('spatial_linear_residuals_fitted.csv', index=False)
+                print("Spatial linear residuals and fitted values saved to spatial_linear_residuals_fitted.csv")
+
+        if regression_results_spatial['nonlinear_summary'] is not None:
+            summary['spatial_nonlinear_r_squared'] = regression_results_spatial['nonlinear_stats']['r_squared']
+            summary['spatial_nonlinear_adj_r_squared'] = regression_results_spatial['nonlinear_stats']['adj_r_squared']
+            regression_results_spatial['nonlinear_summary'].to_csv('spatial_nonlinear_regression_details.csv', index=True)
 
     if not summary:
         print("Analysis produced no results.")
@@ -175,7 +254,7 @@ def main():
 
     df_summary = pd.DataFrame([summary])
     df_summary.to_csv(args.output_csv, index=False)
-    print(f"\nAnalysis summary saved to: {args.output_csv}")
+    print(f"\nHigh-level analysis summary saved to: {args.output_csv}")
 
 if __name__ == "__main__":
     main()
