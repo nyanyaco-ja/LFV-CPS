@@ -11,6 +11,33 @@ from database import get_db_connection
 IMAGE_WIDTH = 1024
 IMAGE_HEIGHT = 1024
 
+def _generate_and_save_diagnostic_plots(model, prefix_path, r_squared):
+    """Generates and saves QQ plot and Residuals vs Fitted plot."""
+    if model is None:
+        return
+
+    # Make sure matplotlib is imported
+    import matplotlib.pyplot as plt
+
+    # QQ Plot
+    fig, ax = plt.subplots(figsize=(6, 4))
+    sm.qqplot(model.resid, line='s', ax=ax)
+    ax.set_title(f'{os.path.basename(prefix_path)} QQ Plot (R^2: {r_squared:.4f})')
+    plt.tight_layout()
+    plt.savefig(f'{prefix_path}_qq_plot.png')
+    plt.close()
+
+    # Residuals vs Fitted Plot
+    fig, ax = plt.subplots(figsize=(6, 4))
+    ax.scatter(model.fittedvalues, model.resid)
+    ax.axhline(y=0, color='r', linestyle='--')
+    ax.set_xlabel('Fitted values')
+    ax.set_ylabel('Residuals')
+    ax.set_title(f'{os.path.basename(prefix_path)} Residuals vs Fitted (R^2: {r_squared:.4f})')
+    plt.tight_layout()
+    plt.savefig(f'{prefix_path}_residuals_fitted_plot.png')
+    plt.close()
+
 def _run_regression(y, X, model_name="Linear"):
     """Helper function to run OLS regression and return formatted results."""
     if X.empty or y.empty:
@@ -213,8 +240,6 @@ def main():
     # Z Regression Results
     if regression_results_Z:
         if regression_results_Z['linear_summary'] is not None:
-            summary['Z_linear_r_squared'] = regression_results_Z['linear_stats']['r_squared']
-            summary['Z_linear_adj_r_squared'] = regression_results_Z['linear_stats']['adj_r_squared']
             regression_results_Z['linear_summary'].to_csv(os.path.join(output_dir, 'Z_linear_regression_details.csv'), index=True)
             # Save residuals and fitted values for linear Z model
             if regression_results_Z['linear_model'] is not None:
@@ -223,43 +248,58 @@ def main():
                     'fitted_values': regression_results_Z['linear_model'].fittedvalues
                 }).to_csv(os.path.join(output_dir, 'Z_linear_residuals_fitted.csv'), index=False)
                 print("Z linear residuals and fitted values saved to Z_linear_residuals_fitted.csv")
+                _generate_and_save_diagnostic_plots(
+                    regression_results_Z['linear_model'],
+                    os.path.join(output_dir, "Z_linear"),
+                    regression_results_Z['linear_stats']['r_squared']
+                )
 
         if regression_results_Z['nonlinear_summary'] is not None:
             summary['Z_nonlinear_r_squared'] = regression_results_Z['nonlinear_stats']['r_squared']
             summary['Z_nonlinear_adj_r_squared'] = regression_results_Z['nonlinear_stats']['adj_r_squared']
             regression_results_Z['nonlinear_summary'].to_csv(os.path.join(output_dir, 'Z_nonlinear_regression_details.csv'), index=True)
-
-    # Spatial Bias Chi-squared Results
-    if spatial_bias_results:
-        summary['spatial_bias_chi2'] = spatial_bias_results['chi2_statistic']
-        summary['spatial_bias_p_value'] = spatial_bias_results['p_value']
-
-    # Spatial Regression Results
-    if regression_results_spatial:
-        if regression_results_spatial['linear_summary'] is not None:
-            summary['spatial_linear_r_squared'] = regression_results_spatial['linear_stats']['r_squared']
-            summary['spatial_linear_adj_r_squared'] = regression_results_spatial['linear_stats']['adj_r_squared']
-            regression_results_spatial['linear_summary'].to_csv(os.path.join(output_dir, 'spatial_linear_regression_details.csv'), index=True)
-            # Save residuals and fitted values for linear spatial model
-            if regression_results_spatial['linear_model'] is not None:
-                pd.DataFrame({
-                    'residuals': regression_results_spatial['linear_model'].resid,
-                    'fitted_values': regression_results_spatial['linear_model'].fittedvalues
-                }).to_csv(os.path.join(output_dir, 'spatial_linear_residuals_fitted.csv'), index=False)
-                print("Spatial linear residuals and fitted values saved to spatial_linear_residuals_fitted.csv")
-
-        if regression_results_spatial['nonlinear_summary'] is not None:
-            summary['spatial_nonlinear_r_squared'] = regression_results_spatial['nonlinear_stats']['r_squared']
-            summary['spatial_nonlinear_adj_r_squared'] = regression_results_spatial['nonlinear_stats']['adj_r_squared']
-            regression_results_spatial['nonlinear_summary'].to_csv(os.path.join(output_dir, 'spatial_nonlinear_regression_details.csv'), index=True)
-
-    if not summary:
-        print("Analysis produced no results.")
-        return
-
-    df_summary = pd.DataFrame([summary])
-    df_summary.to_csv(os.path.join(output_dir, args.output_csv), index=False)
-    print(f"\nHigh-level analysis summary saved to: {os.path.join(output_dir, args.output_csv)}")
-
+            if regression_results_Z['nonlinear_model'] is not None:
+                _generate_and_save_diagnostic_plots(
+                    regression_results_Z['nonlinear_model'],
+                    os.path.join(output_dir, "Z_nonlinear"),
+                    regression_results_Z['nonlinear_stats']['r_squared']
+                )
+            
+                # Spatial Regression Results
+                if regression_results_spatial:
+                    if regression_results_spatial['linear_summary'] is not None:
+                        summary['spatial_linear_r_squared'] = regression_results_spatial['linear_stats']['r_squared']
+                        summary['spatial_linear_adj_r_squared'] = regression_results_spatial['linear_stats']['adj_r_squared']
+                        regression_results_spatial['linear_summary'].to_csv(os.path.join(output_dir, 'spatial_linear_regression_details.csv'), index=True)
+                        # Save residuals and fitted values for linear spatial model
+                        if regression_results_spatial['linear_model'] is not None:
+                            pd.DataFrame({
+                                'residuals': regression_results_spatial['linear_model'].resid,
+                                'fitted_values': regression_results_spatial['linear_model'].fittedvalues
+                            }).to_csv(os.path.join(output_dir, 'spatial_linear_residuals_fitted.csv'), index=False)
+                            print("Spatial linear residuals and fitted values saved to spatial_linear_residuals_fitted.csv")
+                            _generate_and_save_diagnostic_plots(
+                                regression_results_spatial['linear_model'],
+                                os.path.join(output_dir, "spatial_linear"),
+                                regression_results_spatial['linear_stats']['r_squared']
+                            )
+            
+                    if regression_results_spatial['nonlinear_summary'] is not None:
+                        summary['spatial_nonlinear_r_squared'] = regression_results_spatial['nonlinear_stats']['r_squared']
+                        summary['spatial_nonlinear_adj_r_squared'] = regression_results_spatial['nonlinear_stats']['adj_r_squared']
+                        regression_results_spatial['nonlinear_summary'].to_csv(os.path.join(output_dir, 'spatial_nonlinear_regression_details.csv'), index=True)
+                        _generate_and_save_diagnostic_plots(
+                            regression_results_spatial['nonlinear_model'],
+                            os.path.join(output_dir, "spatial_nonlinear"),
+                            regression_results_spatial['nonlinear_stats']['r_squared']
+                        )
+            
+                if not summary:
+                    print("Analysis produced no results.")
+                    return
+            
+                df_summary = pd.DataFrame([summary])
+                df_summary.to_csv(os.path.join(output_dir, args.output_csv), index=False)
+                print(f"\nHigh-level analysis summary saved to: {os.path.join(output_dir, args.output_csv)}")
 if __name__ == "__main__":
     main()
