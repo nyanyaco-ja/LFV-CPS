@@ -267,6 +267,7 @@ def find_spatial_bias_factors(df_merged, refine_p_threshold=0.05, output_dir=Non
     # --- Linear Model ---
     print("  > Running Linear Regression for Spatial Bias...")
     linear_summary_df, linear_model_stats, linear_model_spatial, linear_factors_used = _run_regression(y, X_base.copy(), "Spatial_Linear")
+    _log_debug_info(f"  > Debug (Linear): linear_summary_df is None: {linear_summary_df is None}", output_dir)
 
     # --- Non-linear Model (with quadratic terms) ---
     print("  > Running Non-linear Regression (Quadratic) for Spatial Bias...")

@@ -1,3 +1,4 @@
-lfv_analysis.db
+lfv_analysis.db*
 @lfv_analysis.db
 venv/
+analysis_results_*/
