@@ -57,25 +57,49 @@ def generate_pdp_plots(model, X_data, feature_names, output_dir, model_id, plot_
                 kind='average'
             )
 
-            fig, ax = plt.subplots(figsize=(10, 8))
-            ax.plot(pdp_results['grid_values'][0], pdp_results['average'][0])
-            ax.set_xlabel(feature)
-            ax.set_ylabel('Partial Dependence')
-            ax.set_title(f"Partial Dependence Plot for {feature} on {model_id} ({plot_type})")
-            plt.tight_layout()
+            # Calculate slope
+            x_values = pdp_results['grid_values'][0]
+            y_values = pdp_results['average'][0]
+            slopes = np.gradient(y_values, x_values)
+
+            # Plotting
+            fig, ax = plt.subplots(figsize=(12, 8)) # Wider figure for legend
+            
+            # Plot PDP on primary axis
+            line1, = ax.plot(x_values, y_values, color='blue', label='Partial Dependence')
+            ax.set_xlabel(feature, fontsize=12)
+            ax.set_ylabel('Partial Dependence', color='blue', fontsize=12)
+            ax.tick_params(axis='y', labelcolor='blue')
+
+            # Create second y-axis for slope
+            ax2 = ax.twinx()
+            line2, = ax2.plot(x_values, slopes, color='red', linestyle='--', label='Slope')
+            ax2.set_ylabel('Slope', color='red', fontsize=12)
+            ax2.tick_params(axis='y', labelcolor='red')
+            
+            # Add a legend for both lines
+            ax.legend(handles=[line1, line2], loc='upper left')
+
+            # Move title to bottom
+            title = f"Partial Dependence and Slope for {feature} on {model_id} ({plot_type})"
+            fig.suptitle(title, y=0.03, va='bottom', ha='center', fontsize=14)
+            
+            plt.tight_layout(rect=[0, 0.05, 1, 1]) # Adjust layout for bottom title
             image_path = os.path.join(pdp_dir, f"pdp_{model_id}_{plot_type}_{feature}.png")
             plt.savefig(image_path)
             plt.close()
-            print(f"  > Saved PDP to {image_path}")
+            print(f"  > Saved PDP with slope to {image_path}")
 
+            # Save data
             pdp_data = pd.DataFrame({
                 'feature': feature,
-                'x_value': pdp_results['grid_values'][0],
-                'y_value': pdp_results['average'][0]
+                'x_value': x_values,
+                'y_value': y_values,
+                'slope': slopes
             })
             csv_path = os.path.join(pdp_dir, f"pdp_{model_id}_{plot_type}_{feature}.csv")
             pdp_data.to_csv(csv_path, index=False)
-            print(f"  > Saved PDP data to {csv_path}")
+            print(f"  > Saved PDP data with slopes to {csv_path}")
 
     except Exception as e:
         print(f"  > Error generating PDPs for {model_id} ({plot_type}):")
