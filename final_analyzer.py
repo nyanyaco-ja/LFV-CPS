@@ -190,6 +190,39 @@ def find_spatial_bias_factors(df_merged):
         'nonlinear_summary': nonlinear_summary_df, 'nonlinear_stats': nonlinear_model_stats, 'nonlinear_model': nonlinear_model_spatial
     }
 
+def analyze_spatial_data(df_merged):
+    """Wrapper function to perform all spatial analysis."""
+    print("Performing spatial analysis...")
+    
+    # Calculate distance from center and region for X1 coordinates
+    df_merged['distance_from_center'] = np.sqrt(
+        (df_merged['X1_row'] - IMAGE_HEIGHT / 2)**2 +
+        (df_merged['X1_col'] - IMAGE_WIDTH / 2)**2
+    )
+    
+    # Define regions based on distance from center
+    max_distance = np.sqrt((IMAGE_HEIGHT / 2)**2 + (IMAGE_WIDTH / 2)**2)
+    df_merged['region'] = pd.cut(df_merged['distance_from_center'],
+                                bins=[0, max_distance * 0.33, max_distance * 0.66, max_distance],
+                                labels=['center', 'middle', 'outer'],
+                                include_lowest=True)
+
+    # Analysis B: Test spatial bias
+    spatial_bias_test_results = test_spatial_bias(df_merged.copy())
+
+    # Analysis C: Find factors for spatial bias
+    spatial_bias_factors_results = find_spatial_bias_factors(df_merged.copy())
+
+    return {
+        "spatial_bias_test": spatial_bias_test_results,
+        "linear_summary_df": spatial_bias_factors_results['linear_summary'],
+        "linear_model_stats": spatial_bias_factors_results['linear_stats'],
+        "linear_model_spatial": spatial_bias_factors_results['linear_model'],
+        "nonlinear_summary_df": spatial_bias_factors_results['nonlinear_summary'],
+        "nonlinear_model_stats": spatial_bias_factors_results['nonlinear_stats'],
+        "nonlinear_model_spatial": spatial_bias_factors_results['nonlinear_model'],
+    }
+
 def main():
     parser = argparse.ArgumentParser(description="Perform final analysis on extracted LFV-CPS data.")
     parser.add_argument('--input_csv', default='local_summary.csv', help='Path to the input summary CSV file.')
@@ -227,79 +260,92 @@ def main():
     # For spatial bias factor analysis (Analysis C)
     df_merged['distance_from_center'] = distances
 
-    # --- Run All Analyses ---
-    print("\n--- Running Z-Shallow_Pct Regression Analysis ---")
-    regression_results_Z = find_significant_factors(df_merged.copy()) 
-    print("\n--- Running Spatial Bias Chi-squared Test ---")
-    spatial_bias_results = test_spatial_bias(df_merged.copy())
-    print("\n--- Running Spatial Bias Factor Regression Analysis ---")
-    regression_results_spatial = find_spatial_bias_factors(df_merged.copy())
+    # --- Run Analyses per Model --- 
+    all_summaries = []
+    unique_models = df_merged['model_id'].unique()
 
-    # --- Aggregate and Save Results ---
-    summary = {}
-    # Z Regression Results
-    if regression_results_Z:
-        if regression_results_Z['linear_summary'] is not None:
-            regression_results_Z['linear_summary'].to_csv(os.path.join(output_dir, 'Z_linear_regression_details.csv'), index=True)
-            # Save residuals and fitted values for linear Z model
-            if regression_results_Z['linear_model'] is not None:
+    for model_id in unique_models:
+        print(f"\n--- Analyzing Model: {model_id} ---")
+        df_model_specific = df_merged[df_merged['model_id'] == model_id].copy()
+
+        model_output_dir = os.path.join(output_dir, f"model_{model_id}")
+        os.makedirs(model_output_dir, exist_ok=True)
+        print(f"Model-specific output will be saved in: {model_output_dir}/")
+
+        # --- Spatial Analysis ---
+        print("\n--- Spatial Analysis ---")
+        spatial_results = analyze_spatial_data(df_model_specific.copy())
+
+        # Save spatial results
+        if spatial_results['linear_summary_df'] is not None:
+            spatial_results["linear_summary_df"].to_csv(os.path.join(model_output_dir, "spatial_linear_regression_details.csv"), index=True)
+            if spatial_results['linear_model_spatial'] is not None:
                 pd.DataFrame({
-                    'residuals': regression_results_Z['linear_model'].resid,
-                    'fitted_values': regression_results_Z['linear_model'].fittedvalues
-                }).to_csv(os.path.join(output_dir, 'Z_linear_residuals_fitted.csv'), index=False)
-                print("Z linear residuals and fitted values saved to Z_linear_residuals_fitted.csv")
+                    'residuals': spatial_results['linear_model_spatial'].resid,
+                    'fitted_values': spatial_results['linear_model_spatial'].fittedvalues
+                }).to_csv(os.path.join(model_output_dir, 'spatial_linear_residuals_fitted.csv'), index=False)
                 _generate_and_save_diagnostic_plots(
-                    regression_results_Z['linear_model'],
-                    os.path.join(output_dir, "Z_linear"),
-                    regression_results_Z['linear_stats']['r_squared']
+                    spatial_results['linear_model_spatial'],
+                    os.path.join(model_output_dir, "spatial_linear"),
+                    spatial_results['linear_model_stats']['r_squared']
                 )
 
-        if regression_results_Z['nonlinear_summary'] is not None:
-            summary['Z_nonlinear_r_squared'] = regression_results_Z['nonlinear_stats']['r_squared']
-            summary['Z_nonlinear_adj_r_squared'] = regression_results_Z['nonlinear_stats']['adj_r_squared']
-            regression_results_Z['nonlinear_summary'].to_csv(os.path.join(output_dir, 'Z_nonlinear_regression_details.csv'), index=True)
-            if regression_results_Z['nonlinear_model'] is not None:
+        if spatial_results['nonlinear_summary_df'] is not None:
+            spatial_results["nonlinear_summary_df"].to_csv(os.path.join(model_output_dir, "spatial_nonlinear_regression_details.csv"), index=True)
+            if spatial_results['nonlinear_model_spatial'] is not None:
                 _generate_and_save_diagnostic_plots(
-                    regression_results_Z['nonlinear_model'],
-                    os.path.join(output_dir, "Z_nonlinear"),
-                    regression_results_Z['nonlinear_stats']['r_squared']
+                    spatial_results['nonlinear_model_spatial'],
+                    os.path.join(model_output_dir, "spatial_nonlinear"),
+                    spatial_results['nonlinear_model_stats']['r_squared']
                 )
-            
-                # Spatial Regression Results
-                if regression_results_spatial:
-                    if regression_results_spatial['linear_summary'] is not None:
-                        summary['spatial_linear_r_squared'] = regression_results_spatial['linear_stats']['r_squared']
-                        summary['spatial_linear_adj_r_squared'] = regression_results_spatial['linear_stats']['adj_r_squared']
-                        regression_results_spatial['linear_summary'].to_csv(os.path.join(output_dir, 'spatial_linear_regression_details.csv'), index=True)
-                        # Save residuals and fitted values for linear spatial model
-                        if regression_results_spatial['linear_model'] is not None:
-                            pd.DataFrame({
-                                'residuals': regression_results_spatial['linear_model'].resid,
-                                'fitted_values': regression_results_spatial['linear_model'].fittedvalues
-                            }).to_csv(os.path.join(output_dir, 'spatial_linear_residuals_fitted.csv'), index=False)
-                            print("Spatial linear residuals and fitted values saved to spatial_linear_residuals_fitted.csv")
-                            _generate_and_save_diagnostic_plots(
-                                regression_results_spatial['linear_model'],
-                                os.path.join(output_dir, "spatial_linear"),
-                                regression_results_spatial['linear_stats']['r_squared']
-                            )
-            
-                    if regression_results_spatial['nonlinear_summary'] is not None:
-                        summary['spatial_nonlinear_r_squared'] = regression_results_spatial['nonlinear_stats']['r_squared']
-                        summary['spatial_nonlinear_adj_r_squared'] = regression_results_spatial['nonlinear_stats']['adj_r_squared']
-                        regression_results_spatial['nonlinear_summary'].to_csv(os.path.join(output_dir, 'spatial_nonlinear_regression_details.csv'), index=True)
-                        _generate_and_save_diagnostic_plots(
-                            regression_results_spatial['nonlinear_model'],
-                            os.path.join(output_dir, "spatial_nonlinear"),
-                            regression_results_spatial['nonlinear_stats']['r_squared']
-                        )
-            
-                if not summary:
-                    print("Analysis produced no results.")
-                    return
-            
-                df_summary = pd.DataFrame([summary])
-                df_summary.to_csv(os.path.join(output_dir, args.output_csv), index=False)
-                print(f"\nHigh-level analysis summary saved to: {os.path.join(output_dir, args.output_csv)}")
+
+        # --- Z-law Analysis ---
+        print("\n--- Z-law Analysis ---")
+        regression_results_Z = find_significant_factors(df_model_specific.copy())
+
+        current_model_summary = {'model_id': model_id}
+
+        # Z Regression Results
+        if regression_results_Z:
+            if regression_results_Z['linear_summary'] is not None:
+                current_model_summary['Z_linear_r_squared'] = regression_results_Z['linear_stats']['r_squared']
+                current_model_summary['Z_linear_adj_r_squared'] = regression_results_Z['linear_stats']['adj_r_squared']
+                regression_results_Z['linear_summary'].to_csv(os.path.join(model_output_dir, 'Z_linear_regression_details.csv'), index=True)
+                if regression_results_Z['linear_model'] is not None:
+                    pd.DataFrame({
+                        'residuals': regression_results_Z['linear_model'].resid,
+                        'fitted_values': regression_results_Z['linear_model'].fittedvalues
+                    }).to_csv(os.path.join(model_output_dir, 'Z_linear_residuals_fitted.csv'), index=False)
+                    _generate_and_save_diagnostic_plots(
+                        regression_results_Z['linear_model'],
+                        os.path.join(model_output_dir, "Z_linear"),
+                        regression_results_Z['linear_stats']['r_squared']
+                    )
+
+            if regression_results_Z['nonlinear_summary'] is not None:
+                current_model_summary['Z_nonlinear_r_squared'] = regression_results_Z['nonlinear_stats']['r_squared']
+                current_model_summary['Z_nonlinear_adj_r_squared'] = regression_results_Z['nonlinear_stats']['adj_r_squared']
+                regression_results_Z['nonlinear_summary'].to_csv(os.path.join(model_output_dir, 'Z_nonlinear_regression_details.csv'), index=True)
+                if regression_results_Z['nonlinear_model'] is not None:
+                    _generate_and_save_diagnostic_plots(
+                        regression_results_Z['nonlinear_model'],
+                        os.path.join(model_output_dir, "Z_nonlinear"),
+                        regression_results_Z['nonlinear_stats']['r_squared']
+                    )
+
+        # Spatial Bias Chi-squared Results
+        if spatial_results['spatial_bias_test']:
+            current_model_summary['spatial_bias_chi2'] = spatial_results['spatial_bias_test']['chi2_statistic']
+            current_model_summary['spatial_bias_p_value'] = spatial_results['spatial_bias_test']['p_value']
+
+        all_summaries.append(current_model_summary)
+
+    if not all_summaries:
+        print("Analysis produced no results for any model.")
+        return
+
+    df_summary = pd.DataFrame(all_summaries)
+    df_summary.to_csv(os.path.join(output_dir, args.output_csv), index=False)
+    print(f"\nHigh-level analysis summary saved to: {os.path.join(output_dir, args.output_csv)}")
 if __name__ == "__main__":
     main()
