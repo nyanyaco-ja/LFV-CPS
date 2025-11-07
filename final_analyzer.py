@@ -6,6 +6,7 @@ import statsmodels.api as sm
 import numpy as np
 from scipy.stats import chisquare
 from database import get_db_connection
+from pdp_analyzer import generate_pdp_plots
 
 # --- Constants: Image size (must be configured) ---
 IMAGE_WIDTH = 1024
@@ -198,7 +199,8 @@ def find_significant_factors(df_merged, refine_p_threshold=0.05, output_dir=None
     return {
         'linear_summary': linear_summary_df, 'linear_stats': linear_model_stats, 'linear_model': linear_model_Z, 'linear_factors_used': linear_factors_used,
         'nonlinear_summary': nonlinear_summary_df, 'nonlinear_stats': nonlinear_model_stats, 'nonlinear_model': nonlinear_model_Z, 'nonlinear_factors_used': nonlinear_factors_used,
-        'actual_refine_p_threshold': current_refine_p_threshold # Return the actual threshold used for plotting
+        'actual_refine_p_threshold': current_refine_p_threshold, # Return the actual threshold used for plotting
+        'X_nonlinear_data': X_nonlinear
     }
 
 def test_spatial_bias(df_merged):
@@ -595,6 +597,15 @@ def main():
                         regression_results_Z['nonlinear_stats']['r_squared'],
                         "Residuals vs Fitted", # plot_type
                         regression_results_Z['nonlinear_factors_used'] # factors_used
+                    )
+                    # Generate PDPs for Z-law nonlinear model
+                    generate_pdp_plots(
+                        regression_results_Z['nonlinear_model'],
+                        regression_results_Z['X_nonlinear_data'],
+                        regression_results_Z['nonlinear_factors_used'],
+                        model_output_dir,
+                        model_id,
+                        plot_type="Z_Nonlinear"
                     )
 
         # Spatial Bias Chi-squared Results

@@ -2,3 +2,4 @@ lfv_analysis.db*
 @lfv_analysis.db
 venv/
 analysis_results_*/
+__pycache__/
