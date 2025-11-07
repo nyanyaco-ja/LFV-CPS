@@ -1,0 +1,2 @@
+regression_r_squared,regression_significant_factors_count,regression_significant_factors,spatial_bias_chi2,spatial_bias_p_value
+0.9567202863021046,8,"{'lpips': 6.131477135458755e-06, 'sharpness': 0.005157812872442367, 'sharpness_diff_pct': 0.021197027411568002, 'contrast_diff_pct': 1.2147032777959269e-05, 'local_quality_mean': 2.5811481535135415e-06, 'local_quality_std': 0.00011121361449698816, 'histogram_corr': 4.922177003237119e-06, 'lab_L_mean': 0.013466978227420658}",154.35861091424522,3.0300760089689308e-34

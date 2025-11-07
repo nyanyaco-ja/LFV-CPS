@@ -185,9 +185,43 @@ def find_spatial_bias_factors(df_merged):
     X_nonlinear = sm.add_constant(X_nonlinear) # Add constant back after adding quadratic terms
     nonlinear_summary_df, nonlinear_model_stats, nonlinear_model_spatial = _run_regression(y, X_nonlinear.copy(), "Spatial_Nonlinear")
 
+    # --- NEW SECTION: Rebuild model with significant factors from the initial nonlinear model ---
+    refined_nonlinear_summary_df = None
+    refined_nonlinear_model_stats = None
+    refined_nonlinear_model_spatial = None
+
+    if nonlinear_summary_df is not None:
+        # Identify significant factors (p_value < 0.05)
+        # Exclude 'const' from this filtering initially to handle it separately
+        non_const_significant_factors = nonlinear_summary_df[nonlinear_summary_df.index != 'const'][nonlinear_summary_df['p_value'] < 0.05].index.tolist()
+        
+        # Always include 'const' if it was part of the original model and is significant or desired
+        final_significant_factors = []
+        if 'const' in X_nonlinear.columns:
+            if 'const' in nonlinear_summary_df.index and nonlinear_summary_df.loc['const', 'p_value'] < 0.05:
+                final_significant_factors.append('const')
+            elif 'const' not in nonlinear_summary_df.index: # If const was dropped due to NaN, but was in X_nonlinear
+                final_significant_factors.append('const') # Re-add if it was intended to be there
+        
+        final_significant_factors.extend(non_const_significant_factors)
+
+        if len(final_significant_factors) > 1: # Need at least 'const' and one other factor
+            print(f"  > Rebuilding Spatial Nonlinear Model with {len(final_significant_factors)} significant factors: {final_significant_factors}")
+            # Ensure all selected factors are actually in X_nonlinear.columns
+            factors_to_use = [f for f in final_significant_factors if f in X_nonlinear.columns]
+            if len(factors_to_use) > 1:
+                X_nonlinear_selected = X_nonlinear[factors_to_use].copy()
+                refined_nonlinear_summary_df, refined_nonlinear_model_stats, refined_nonlinear_model_spatial = \
+                    _run_regression(y, X_nonlinear_selected, "Spatial_Nonlinear_Refined")
+            else:
+                print("  > Not enough valid significant factors to rebuild a refined Spatial Nonlinear Model after column check.")
+        else:
+            print("  > Not enough significant factors to rebuild a refined Spatial Nonlinear Model.")
+
     return {
         'linear_summary': linear_summary_df, 'linear_stats': linear_model_stats, 'linear_model': linear_model_spatial,
-        'nonlinear_summary': nonlinear_summary_df, 'nonlinear_stats': nonlinear_model_stats, 'nonlinear_model': nonlinear_model_spatial
+        'nonlinear_summary': nonlinear_summary_df, 'nonlinear_stats': nonlinear_model_stats, 'nonlinear_model': nonlinear_model_spatial,
+        'refined_nonlinear_summary': refined_nonlinear_summary_df, 'refined_nonlinear_stats': refined_nonlinear_model_stats, 'refined_nonlinear_model': refined_nonlinear_model_spatial
     }
 
 def analyze_spatial_data(df_merged):
@@ -221,6 +255,9 @@ def analyze_spatial_data(df_merged):
         "nonlinear_summary_df": spatial_bias_factors_results['nonlinear_summary'],
         "nonlinear_model_stats": spatial_bias_factors_results['nonlinear_stats'],
         "nonlinear_model_spatial": spatial_bias_factors_results['nonlinear_model'],
+        "refined_nonlinear_summary_df": spatial_bias_factors_results['refined_nonlinear_summary'],
+        "refined_nonlinear_model_stats": spatial_bias_factors_results['refined_nonlinear_stats'],
+        "refined_nonlinear_model_spatial": spatial_bias_factors_results['refined_nonlinear_model'],
     }
 
 def main():
@@ -293,10 +330,28 @@ def main():
         if spatial_results['nonlinear_summary_df'] is not None:
             spatial_results["nonlinear_summary_df"].to_csv(os.path.join(model_output_dir, "spatial_nonlinear_regression_details.csv"), index=True)
             if spatial_results['nonlinear_model_spatial'] is not None:
+                pd.DataFrame({
+                    'residuals': spatial_results['nonlinear_model_spatial'].resid,
+                    'fitted_values': spatial_results['nonlinear_model_spatial'].fittedvalues
+                }).to_csv(os.path.join(model_output_dir, 'spatial_nonlinear_residuals_fitted.csv'), index=False)
                 _generate_and_save_diagnostic_plots(
                     spatial_results['nonlinear_model_spatial'],
                     os.path.join(model_output_dir, "spatial_nonlinear"),
                     spatial_results['nonlinear_model_stats']['r_squared']
+                )
+
+        # Save refined nonlinear spatial results
+        if spatial_results['refined_nonlinear_summary_df'] is not None:
+            spatial_results["refined_nonlinear_summary_df"].to_csv(os.path.join(model_output_dir, "spatial_nonlinear_refined_regression_details.csv"), index=True)
+            if spatial_results['refined_nonlinear_model_spatial'] is not None:
+                pd.DataFrame({
+                    'residuals': spatial_results['refined_nonlinear_model_spatial'].resid,
+                    'fitted_values': spatial_results['refined_nonlinear_model_spatial'].fittedvalues
+                }).to_csv(os.path.join(model_output_dir, 'spatial_nonlinear_refined_residuals_fitted.csv'), index=False)
+                _generate_and_save_diagnostic_plots(
+                    spatial_results['refined_nonlinear_model_spatial'],
+                    os.path.join(model_output_dir, "spatial_nonlinear_refined"),
+                    spatial_results['refined_nonlinear_model_stats']['r_squared']
                 )
 
         # --- Z-law Analysis ---
