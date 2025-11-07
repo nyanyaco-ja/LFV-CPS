@@ -21,6 +21,7 @@ def main():
     parser_analyze.add_argument('--db_path', default='lfv_analysis.db', help='Path to the SQLite database file.')
     parser_analyze.add_argument('--output_csv', default='LFV_Proof_Summary.csv', help='Path for the output summary CSV.')
     parser_analyze.add_argument('--output_dir', help='Base directory for output files (will be timestamped).')
+    parser_analyze.add_argument('--refine_p_threshold', type=float, default=0.05, help='P-value threshold for selecting significant factors in refined models.')
 
     args = parser.parse_args()
 
@@ -76,7 +77,8 @@ def main():
             '--input_csv', intermediate_csv,
             '--db_path', args.db_path,
             '--output_csv', args.output_csv,
-            '--output_dir', output_dir
+            '--output_dir', output_dir,
+            '--refine_p_threshold', str(args.refine_p_threshold)
         ]
         # Using subprocess.run to execute the script
         analyzer_result = subprocess.run(analyzer_cmd, capture_output=True, text=True, encoding='utf-8')
