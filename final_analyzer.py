@@ -50,9 +50,9 @@ def _generate_and_save_diagnostic_plots(model, prefix_path, r_squared, plot_type
     # Place title at the bottom using fig.suptitle
     if refine_p_threshold is not None:
         full_title += f'\nRefinement P-threshold: {refine_p_threshold}'
-    fig.suptitle(f'{full_title}\n{factors_text}', y=0.01, va='bottom', ha='center', fontsize=10)
+    fig.suptitle(f'{full_title}\n{factors_text}', y=0.03, va='bottom', ha='center', fontsize=10) # Changed y from 0.01 to 0.03
     
-    plt.tight_layout(rect=[0, 0.05, 1, 1]) # Adjust layout to make space for suptitle
+    plt.tight_layout(rect=[0, 0.08, 1, 1]) # Changed bottom rect from 0.05 to 0.08 # Adjust layout to make space for suptitle
     plt.savefig(f'{prefix_path}_{plot_type.lower().replace(" ", "_")}.png') # Save with specific plot type in filename
     plt.close()
 
