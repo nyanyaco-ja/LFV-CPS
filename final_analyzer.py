@@ -255,8 +255,10 @@ def find_spatial_bias_factors(df_merged, refine_p_threshold=0.05):
     refined_nonlinear_factors_used = None # Initialize for refined model
     X_nonlinear_selected = None # Initialize X_nonlinear_selected here to resolve Pylance error
 
+    final_significant_factors = [] # Initialize to prevent NameError
+    current_refine_p_threshold = refine_p_threshold # Initialize to prevent NameError
+
     if nonlinear_summary_df is not None:
-        current_refine_p_threshold = refine_p_threshold # Use the passed threshold initially
 
         # Identify significant factors (p_value < current_refine_p_threshold)
         non_const_significant_factors = nonlinear_summary_df[nonlinear_summary_df.index != 'const'][nonlinear_summary_df['p_value'] < current_refine_p_threshold].index.tolist()
@@ -302,25 +304,25 @@ def find_spatial_bias_factors(df_merged, refine_p_threshold=0.05):
                 print("  > Not enough valid significant factors to rebuild a refined Spatial Nonlinear Model after column check.")
         else:
             print("  > Not enough significant factors to rebuild a refined Spatial Nonlinear Model.")
-    
-    # Only run regression if X_nonlinear_selected was successfully created
-    if X_nonlinear_selected is not None:
-        refined_nonlinear_summary_df, refined_nonlinear_model_stats, refined_nonlinear_model_spatial, refined_nonlinear_factors_used = \
-            _run_regression(y, X_nonlinear_selected, "Spatial_Nonlinear_Refined")
+        
+        # Only run regression if X_nonlinear_selected was successfully created
+        if X_nonlinear_selected is not None:
+            refined_nonlinear_summary_df, refined_nonlinear_model_stats, refined_nonlinear_model_spatial, refined_nonlinear_factors_used = \
+                _run_regression(y, X_nonlinear_selected, "Spatial_Nonlinear_Refined")
 
-    # Update refine_p_threshold to reflect the one actually used for successful refinement
-    # This is passed to the plot function later
-    if refined_nonlinear_model_spatial is not None:
-        refine_p_threshold = current_refine_p_threshold # Pass the actual threshold used for plotting
-    else:
-        refine_p_threshold = None # No refined model, so no threshold to report
+        # Update refine_p_threshold to reflect the one actually used for successful refinement
+        # This is passed to the plot function later
+        if refined_nonlinear_model_spatial is not None:
+            refine_p_threshold = current_refine_p_threshold # Pass the actual threshold used for plotting
+        else:
+            refine_p_threshold = None # No refined model, so no threshold to report
 
-    return {
-        'linear_summary': linear_summary_df, 'linear_stats': linear_model_stats, 'linear_model': linear_model_spatial, 'linear_factors_used': linear_factors_used,
-        'nonlinear_summary': nonlinear_summary_df, 'nonlinear_stats': nonlinear_model_stats, 'nonlinear_model': nonlinear_model_spatial, 'nonlinear_factors_used': nonlinear_factors_used,
-        'refined_nonlinear_summary': refined_nonlinear_summary_df, 'refined_nonlinear_stats': refined_nonlinear_model_stats, 'refined_nonlinear_model': refined_nonlinear_model_spatial, 'refined_nonlinear_factors_used': refined_nonlinear_factors_used,
-        'actual_refine_p_threshold': refine_p_threshold # Return the actual threshold used for plotting
-    }
+        return {
+            'linear_summary': linear_summary_df, 'linear_stats': linear_model_stats, 'linear_model': linear_model_spatial, 'linear_factors_used': linear_factors_used,
+            'nonlinear_summary': nonlinear_summary_df, 'nonlinear_stats': nonlinear_model_stats, 'nonlinear_model': nonlinear_model_spatial, 'nonlinear_factors_used': nonlinear_factors_used,
+            'refined_nonlinear_summary': refined_nonlinear_summary_df, 'refined_nonlinear_stats': refined_nonlinear_model_stats, 'refined_nonlinear_model': refined_nonlinear_model_spatial, 'refined_nonlinear_factors_used': refined_nonlinear_factors_used,
+            'actual_refine_p_threshold': refine_p_threshold # Return the actual threshold used for plotting
+        }
 
 def analyze_spatial_data(df_merged, refine_p_threshold=0.05):
     """Wrapper function to perform all spatial analysis."""
