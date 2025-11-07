@@ -2,6 +2,7 @@ import argparse
 import os
 import subprocess
 import sys
+import datetime
 from database import create_tables, get_db_connection
 from data_importer import import_local_csvs, import_global_csv
 
@@ -19,6 +20,7 @@ def main():
     parser_analyze = subparsers.add_parser('analyze', help='Run analysis on the database.')
     parser_analyze.add_argument('--db_path', default='lfv_analysis.db', help='Path to the SQLite database file.')
     parser_analyze.add_argument('--output_csv', default='LFV_Proof_Summary.csv', help='Path for the output summary CSV.')
+    parser_analyze.add_argument('--output_dir', help='Base directory for output files (will be timestamped).')
 
     args = parser.parse_args()
 
@@ -37,6 +39,16 @@ def main():
         print("\nData import process finished.")
 
     elif args.command == 'analyze':
+        # Create a timestamped output directory
+        timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+        if args.output_dir:
+            base_output_dir = args.output_dir
+        else:
+            base_output_dir = "."
+        output_dir = os.path.join(base_output_dir, f"analysis_results_{timestamp}")
+        os.makedirs(output_dir, exist_ok=True)
+        print(f"Output will be saved in: {output_dir}/")
+
         intermediate_csv = 'local_summary.csv'
         
         print("--- Step 1: Running Data Extraction ---")
@@ -63,7 +75,8 @@ def main():
             'final_analyzer.py',
             '--input_csv', intermediate_csv,
             '--db_path', args.db_path,
-            '--output_csv', args.output_csv
+            '--output_csv', args.output_csv,
+            '--output_dir', output_dir
         ]
         # Using subprocess.run to execute the script
         analyzer_result = subprocess.run(analyzer_cmd, capture_output=True, text=True, encoding='utf-8')

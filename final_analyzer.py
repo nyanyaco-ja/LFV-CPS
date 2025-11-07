@@ -1,4 +1,6 @@
 import argparse
+import os
+import datetime
 import pandas as pd
 import statsmodels.api as sm
 import numpy as np
@@ -166,8 +168,11 @@ def main():
     parser.add_argument('--input_csv', default='local_summary.csv', help='Path to the input summary CSV file.')
     parser.add_argument('--db_path', default='lfv_analysis.db', help='Path to the SQLite database file for global data.')
     parser.add_argument('--output_csv', default='LFV_Proof_Summary.csv', help='Path for the final analysis summary CSV.')
+    parser.add_argument('--output_dir', required=True, help='Output directory for all generated files.')
     args = parser.parse_args()
 
+    output_dir = args.output_dir
+    
     # --- Data Loading and Preparation ---
     print(f"Reading local summary data from: {args.input_csv}")
     key_dtypes = {
@@ -210,19 +215,19 @@ def main():
         if regression_results_Z['linear_summary'] is not None:
             summary['Z_linear_r_squared'] = regression_results_Z['linear_stats']['r_squared']
             summary['Z_linear_adj_r_squared'] = regression_results_Z['linear_stats']['adj_r_squared']
-            regression_results_Z['linear_summary'].to_csv('Z_linear_regression_details.csv', index=True)
+            regression_results_Z['linear_summary'].to_csv(os.path.join(output_dir, 'Z_linear_regression_details.csv'), index=True)
             # Save residuals and fitted values for linear Z model
             if regression_results_Z['linear_model'] is not None:
                 pd.DataFrame({
                     'residuals': regression_results_Z['linear_model'].resid,
                     'fitted_values': regression_results_Z['linear_model'].fittedvalues
-                }).to_csv('Z_linear_residuals_fitted.csv', index=False)
+                }).to_csv(os.path.join(output_dir, 'Z_linear_residuals_fitted.csv'), index=False)
                 print("Z linear residuals and fitted values saved to Z_linear_residuals_fitted.csv")
 
         if regression_results_Z['nonlinear_summary'] is not None:
             summary['Z_nonlinear_r_squared'] = regression_results_Z['nonlinear_stats']['r_squared']
             summary['Z_nonlinear_adj_r_squared'] = regression_results_Z['nonlinear_stats']['adj_r_squared']
-            regression_results_Z['nonlinear_summary'].to_csv('Z_nonlinear_regression_details.csv', index=True)
+            regression_results_Z['nonlinear_summary'].to_csv(os.path.join(output_dir, 'Z_nonlinear_regression_details.csv'), index=True)
 
     # Spatial Bias Chi-squared Results
     if spatial_bias_results:
@@ -234,27 +239,27 @@ def main():
         if regression_results_spatial['linear_summary'] is not None:
             summary['spatial_linear_r_squared'] = regression_results_spatial['linear_stats']['r_squared']
             summary['spatial_linear_adj_r_squared'] = regression_results_spatial['linear_stats']['adj_r_squared']
-            regression_results_spatial['linear_summary'].to_csv('spatial_linear_regression_details.csv', index=True)
+            regression_results_spatial['linear_summary'].to_csv(os.path.join(output_dir, 'spatial_linear_regression_details.csv'), index=True)
             # Save residuals and fitted values for linear spatial model
             if regression_results_spatial['linear_model'] is not None:
                 pd.DataFrame({
                     'residuals': regression_results_spatial['linear_model'].resid,
                     'fitted_values': regression_results_spatial['linear_model'].fittedvalues
-                }).to_csv('spatial_linear_residuals_fitted.csv', index=False)
+                }).to_csv(os.path.join(output_dir, 'spatial_linear_residuals_fitted.csv'), index=False)
                 print("Spatial linear residuals and fitted values saved to spatial_linear_residuals_fitted.csv")
 
         if regression_results_spatial['nonlinear_summary'] is not None:
             summary['spatial_nonlinear_r_squared'] = regression_results_spatial['nonlinear_stats']['r_squared']
             summary['spatial_nonlinear_adj_r_squared'] = regression_results_spatial['nonlinear_stats']['adj_r_squared']
-            regression_results_spatial['nonlinear_summary'].to_csv('spatial_nonlinear_regression_details.csv', index=True)
+            regression_results_spatial['nonlinear_summary'].to_csv(os.path.join(output_dir, 'spatial_nonlinear_regression_details.csv'), index=True)
 
     if not summary:
         print("Analysis produced no results.")
         return
 
     df_summary = pd.DataFrame([summary])
-    df_summary.to_csv(args.output_csv, index=False)
-    print(f"\nHigh-level analysis summary saved to: {args.output_csv}")
+    df_summary.to_csv(os.path.join(output_dir, args.output_csv), index=False)
+    print(f"\nHigh-level analysis summary saved to: {os.path.join(output_dir, args.output_csv)}")
 
 if __name__ == "__main__":
     main()
