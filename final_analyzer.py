@@ -101,7 +101,21 @@ def _add_quadratic_terms(X_df):
         X_quad[f'{col}_sq'] = X_quad[col]**2
     return X_quad
 
-def find_significant_factors(df_merged, refine_p_threshold=0.05):
+def _log_debug_info(message, output_dir, filename="debug_log.txt"):
+    """Writes a debug message to a specified log file within the output directory."""
+    # Ensure output_dir is an absolute path
+    if not os.path.isabs(output_dir):
+        output_dir = os.path.abspath(output_dir)
+
+    # Construct the full path for the debug log file
+    log_dir = os.path.join(output_dir, "debug_logs")
+    os.makedirs(log_dir, exist_ok=True) # Create debug_logs directory if it doesn't exist
+    file_path = os.path.join(log_dir, filename)
+
+    with open(file_path, "a") as f:
+        f.write(f"{datetime.datetime.now()}: {message}\n")
+
+def find_significant_factors(df_merged, refine_p_threshold=0.05, output_dir=None):
     """Analysis A: Identify significant factors for Z using multiple regression (Linear and Non-linear)."""
     print("Finding significant factors for quality degradation (Z)...")
     
@@ -133,7 +147,12 @@ def find_significant_factors(df_merged, refine_p_threshold=0.05):
         current_refine_p_threshold = refine_p_threshold # Use the passed threshold initially
 
         # Identify significant factors (p_value < current_refine_p_threshold)
-        non_const_significant_factors = nonlinear_summary_df[nonlinear_summary_df.index != 'const'][nonlinear_summary_df['p_value'] < current_refine_p_threshold].index.tolist()
+        _log_debug_info(f"  > Debug (Nonlinear): nonlinear_summary_df before filtering:\n{nonlinear_summary_df}", output_dir)
+        _log_debug_info(f"  > Debug (Nonlinear): current_refine_p_threshold: {current_refine_p_threshold}", output_dir)
+        filtered_summary = nonlinear_summary_df[nonlinear_summary_df.index != 'const']
+        _log_debug_info(f"  > Debug (Nonlinear): filtered_summary (excluding const):\n{filtered_summary}", output_dir)
+        non_const_significant_factors = filtered_summary[filtered_summary['p_value'] < current_refine_p_threshold].index.tolist()
+        _log_debug_info(f"  > Debug (Nonlinear): non_const_significant_factors (p < {current_refine_p_threshold}): {non_const_significant_factors}", output_dir)
         
         # Always include 'const' if it was part of the original model and is significant or desired
         final_significant_factors = []
@@ -144,10 +163,13 @@ def find_significant_factors(df_merged, refine_p_threshold=0.05):
                 final_significant_factors.append('const')
         
         final_significant_factors.extend(non_const_significant_factors)
+        _log_debug_info(f"  > Debug (Nonlinear): final_significant_factors after extend: {final_significant_factors}", output_dir)
+        _log_debug_info(f"  > Debug (Nonlinear): len(final_significant_factors): {len(final_significant_factors)}", output_dir)
 
         # Retry logic: If not enough factors, try with a higher p-value threshold
         if len(final_significant_factors) <= 1: # Not enough factors with current threshold
-            print(f"  > Warning: Not enough significant factors found with p-value < {current_refine_p_threshold}. Retrying with p-value < 0.10.")
+            _log_debug_info(f"  > Warning: Not enough significant factors found with p-value < {current_refine_p_threshold}. Retrying with p-value < 0.10.", output_dir)
+            print(f"  > Warning: Not enough significant factors found with p-value < {current_refine_p_threshold}. Retrying with p-value < 0.10.") # Keep original print for user visibility
             fallback_threshold = 0.10
             non_const_significant_factors = nonlinear_summary_df[nonlinear_summary_df.index != 'const'][nonlinear_summary_df['p_value'] < fallback_threshold].index.tolist()
             
@@ -159,15 +181,19 @@ def find_significant_factors(df_merged, refine_p_threshold=0.05):
                     final_significant_factors.append('const')
             final_significant_factors.extend(non_const_significant_factors)
 
+            _log_debug_info(f"  > Debug (Nonlinear Retry): non_const_significant_factors (p < {fallback_threshold}): {non_const_significant_factors}", output_dir)
+            _log_debug_info(f"  > Debug (Nonlinear Retry): final_significant_factors after re-init and extend: {final_significant_factors}", output_dir)
+            _log_debug_info(f"  > Debug (Nonlinear Retry): len(final_significant_factors): {len(final_significant_factors)}", output_dir)
             if len(final_significant_factors) > 1:
                 current_refine_p_threshold = fallback_threshold # Update threshold to reflect actual usage
             else:
-                print("  > Still not enough significant factors found even with p-value < 0.10. Refined model will not be built.")
+                _log_debug_info("  > Still not enough significant factors found even with p-value < 0.10. Refined model will not be built.", output_dir)
+                print("  > Still not enough significant factors found even with p-value < 0.10. Refined model will not be built.") # Keep original print for user visibility
                 # refined_nonlinear_factors_used will remain None, and no model will be built.
 
-        # For Z-law, we don't have a separate 'refined' model, but we can still use the selected factors
-        # For now, we just return the original nonlinear model and its factors
-        # The 'refined' concept is more for spatial bias where we rebuild the model
+# For Z-law, we don't have a separate 'refined' model, but we can still use the selected factors
+# For now, we just return the original nonlinear model and its factors
+# The 'refined' concept is more for spatial bias where we rebuild the model
 
     return {
         'linear_summary': linear_summary_df, 'linear_stats': linear_model_stats, 'linear_model': linear_model_Z, 'linear_factors_used': linear_factors_used,
@@ -222,7 +248,7 @@ def test_spatial_bias(df_merged):
     
     return {"chi2_statistic": chi2, "p_value": p_value, "observed": observed_counts.to_dict(), "expected": expected_counts.to_dict()}
 
-def find_spatial_bias_factors(df_merged, refine_p_threshold=0.05):
+def find_spatial_bias_factors(df_merged, refine_p_threshold=0.05, output_dir=None):
     """Analysis C: Find factors causing spatial bias using multiple regression (Linear and Non-linear)."""
     print("Finding factors for spatial bias (Distance from center)...")
     
@@ -248,20 +274,57 @@ def find_spatial_bias_factors(df_merged, refine_p_threshold=0.05):
     X_nonlinear = sm.add_constant(X_nonlinear) # Add constant back after adding quadratic terms
     nonlinear_summary_df, nonlinear_model_stats, nonlinear_model_spatial, nonlinear_factors_used = _run_regression(y, X_nonlinear.copy(), "Spatial_Nonlinear")
 
-    # --- NEW SECTION: Rebuild model with significant factors from the initial nonlinear model ---
-    refined_nonlinear_summary_df = None
-    refined_nonlinear_model_stats = None
-    refined_nonlinear_model_spatial = None
-    refined_nonlinear_factors_used = None # Initialize for refined model
-    X_nonlinear_selected = None # Initialize X_nonlinear_selected here to resolve Pylance error
-
-    final_significant_factors = [] # Initialize to prevent NameError
-    current_refine_p_threshold = refine_p_threshold # Initialize to prevent NameError
-
     if nonlinear_summary_df is not None:
+        os.makedirs(os.path.join(output_dir, "debug_logs"), exist_ok=True) # Create debug_logs directory
+        nonlinear_summary_df.to_csv(os.path.join(output_dir, "debug_logs", "spatial_nonlinear_summary_debug.csv"), index=True)
+
+    # --- NEW SECTION: Rebuild model with significant factors from the initial linear model ---
+    refined_linear_summary_df = None
+    refined_linear_model_stats = None
+    refined_linear_model_spatial = None
+    refined_linear_factors_used = None
+    X_linear_selected = None
+
+    if linear_summary_df is not None:
+        # Identify significant factors (p_value < 0.05) for the linear model
+        filtered_summary_linear = linear_summary_df[linear_summary_df.index != 'const']
+        non_const_significant_factors_linear = filtered_summary_linear[filtered_summary_linear['p_value'] < 0.05].index.tolist()
+        
+        final_significant_factors_linear = []
+        if 'const' in X_base.columns:
+            final_significant_factors_linear.append('const') # Always include const
+        final_significant_factors_linear.extend(non_const_significant_factors_linear)
+
+        if len(final_significant_factors_linear) > 1: # Need at least 'const' and one other factor
+            factors_to_use_linear = [f for f in final_significant_factors_linear if f in X_base.columns]
+            if len(factors_to_use_linear) > 1:
+                X_linear_selected = X_base[factors_to_use_linear].copy()
+            else:
+                print("  > Not enough valid significant factors to rebuild a refined Spatial Linear Model after column check.")
+        else:
+            print("  > Not enough significant factors to rebuild a refined Spatial Linear Model.")
+    
+        if X_linear_selected is not None:
+            refined_linear_summary_df, refined_linear_model_stats, refined_linear_model_spatial, refined_linear_factors_used = \
+                _run_regression(y, X_linear_selected, "Spatial_Linear_Refined")
+
+        # --- NEW SECTION: Rebuild model with significant factors from the initial nonlinear model ---
+        refined_nonlinear_summary_df = None
+        refined_nonlinear_model_stats = None
+        refined_nonlinear_model_spatial = None
+        refined_nonlinear_factors_used = None # Initialize for refined model
+        X_nonlinear_selected = None # Initialize X_nonlinear_selected here to resolve Pylance error
+
+        final_significant_factors = [] # Initialize to prevent NameError
+        current_refine_p_threshold = refine_p_threshold # Initialize to prevent NameError
 
         # Identify significant factors (p_value < current_refine_p_threshold)
-        non_const_significant_factors = nonlinear_summary_df[nonlinear_summary_df.index != 'const'][nonlinear_summary_df['p_value'] < current_refine_p_threshold].index.tolist()
+        _log_debug_info(f"  > Debug (Nonlinear): nonlinear_summary_df before filtering:\n{nonlinear_summary_df}", output_dir)
+        _log_debug_info(f"  > Debug (Nonlinear): current_refine_p_threshold: {current_refine_p_threshold}", output_dir)
+        filtered_summary = nonlinear_summary_df[nonlinear_summary_df.index != 'const']
+        _log_debug_info(f"  > Debug (Nonlinear): filtered_summary (excluding const):\n{filtered_summary}", output_dir)
+        non_const_significant_factors = filtered_summary[filtered_summary['p_value'] < current_refine_p_threshold].index.tolist()
+        _log_debug_info(f"  > Debug (Nonlinear): non_const_significant_factors (p < {current_refine_p_threshold}): {non_const_significant_factors}", output_dir)
         
         # Always include 'const' if it was part of the original model and is significant or desired
         final_significant_factors = []
@@ -272,7 +335,8 @@ def find_spatial_bias_factors(df_merged, refine_p_threshold=0.05):
                 final_significant_factors.append('const')
         
         final_significant_factors.extend(non_const_significant_factors)
-
+        _log_debug_info(f"  > Debug (Nonlinear): final_significant_factors after extend: {final_significant_factors}", output_dir)
+        _log_debug_info(f"  > Debug (Nonlinear): len(final_significant_factors): {len(final_significant_factors)}", output_dir)
         # Retry logic: If not enough factors, try with a higher p-value threshold
         if len(final_significant_factors) <= 1: # Need at least 'const' and one other factor
             print(f"  > Warning: Not enough significant factors found with p-value < {current_refine_p_threshold}. Retrying with p-value < 0.10.")
@@ -287,10 +351,14 @@ def find_spatial_bias_factors(df_merged, refine_p_threshold=0.05):
                     final_significant_factors.append('const')
             final_significant_factors.extend(non_const_significant_factors)
 
+            _log_debug_info(f"  > Debug (Nonlinear Retry): non_const_significant_factors (p < {fallback_threshold}): {non_const_significant_factors}", output_dir)
+            _log_debug_info(f"  > Debug (Nonlinear Retry): final_significant_factors after re-init and extend: {final_significant_factors}", output_dir)
+            _log_debug_info(f"  > Debug (Nonlinear Retry): len(final_significant_factors): {len(final_significant_factors)}", output_dir)
             if len(final_significant_factors) > 1:
                 current_refine_p_threshold = fallback_threshold # Update threshold to reflect actual usage
             else:
-                print("  > Still not enough significant factors found even with p-value < 0.10. Refined model will not be built.")
+                _log_debug_info("  > Still not enough significant factors found even with p-value < 0.10. Refined model will not be built.", output_dir)
+                print("  > Still not enough significant factors found even with p-value < 0.10. Refined model will not be built.") # Keep original print for user visibility
                 # refined_nonlinear_factors_used will remain None, and no model will be built.
 
         if len(final_significant_factors) > 1: # Need at least 'const' and one other factor
@@ -319,12 +387,13 @@ def find_spatial_bias_factors(df_merged, refine_p_threshold=0.05):
 
         return {
             'linear_summary': linear_summary_df, 'linear_stats': linear_model_stats, 'linear_model': linear_model_spatial, 'linear_factors_used': linear_factors_used,
+        'refined_linear_summary': refined_linear_summary_df, 'refined_linear_stats': refined_linear_model_stats, 'refined_linear_model': refined_linear_model_spatial, 'refined_linear_factors_used': refined_linear_factors_used,
             'nonlinear_summary': nonlinear_summary_df, 'nonlinear_stats': nonlinear_model_stats, 'nonlinear_model': nonlinear_model_spatial, 'nonlinear_factors_used': nonlinear_factors_used,
             'refined_nonlinear_summary': refined_nonlinear_summary_df, 'refined_nonlinear_stats': refined_nonlinear_model_stats, 'refined_nonlinear_model': refined_nonlinear_model_spatial, 'refined_nonlinear_factors_used': refined_nonlinear_factors_used,
             'actual_refine_p_threshold': refine_p_threshold # Return the actual threshold used for plotting
-        }
+}
 
-def analyze_spatial_data(df_merged, refine_p_threshold=0.05):
+def analyze_spatial_data(df_merged, refine_p_threshold=0.05, output_dir=None):
     """Wrapper function to perform all spatial analysis."""
     print("Performing spatial analysis...")
     
@@ -345,7 +414,7 @@ def analyze_spatial_data(df_merged, refine_p_threshold=0.05):
     spatial_bias_test_results = test_spatial_bias(df_merged.copy())
 
     # Analysis C: Find factors for spatial bias
-    spatial_bias_factors_results = find_spatial_bias_factors(df_merged.copy(), refine_p_threshold=refine_p_threshold)
+    spatial_bias_factors_results = find_spatial_bias_factors(df_merged.copy(), refine_p_threshold=refine_p_threshold, output_dir=output_dir)
 
     return {
         "spatial_bias_test": spatial_bias_test_results,
@@ -353,6 +422,10 @@ def analyze_spatial_data(df_merged, refine_p_threshold=0.05):
         "linear_model_stats": spatial_bias_factors_results['linear_stats'],
         "linear_model_spatial": spatial_bias_factors_results['linear_model'],
         "linear_factors_used": spatial_bias_factors_results['linear_factors_used'],
+        "refined_linear_summary_df": spatial_bias_factors_results['refined_linear_summary'],
+        "refined_linear_model_stats": spatial_bias_factors_results['refined_linear_stats'],
+        "refined_linear_model_spatial": spatial_bias_factors_results['refined_linear_model'],
+        "refined_linear_factors_used": spatial_bias_factors_results['refined_linear_factors_used'],
         "nonlinear_summary_df": spatial_bias_factors_results['nonlinear_summary'],
         "nonlinear_model_stats": spatial_bias_factors_results['nonlinear_stats'],
         "nonlinear_model_spatial": spatial_bias_factors_results['nonlinear_model'],
@@ -417,7 +490,7 @@ def main():
 
         # --- Spatial Analysis ---
         print("\n--- Spatial Analysis ---")
-        spatial_results = analyze_spatial_data(df_model_specific.copy(), refine_p_threshold=refine_p_threshold)
+        spatial_results = analyze_spatial_data(df_model_specific.copy(), refine_p_threshold=refine_p_threshold, output_dir=model_output_dir)
 
         # Save spatial results
         if spatial_results['linear_summary_df'] is not None:
@@ -433,6 +506,24 @@ def main():
                     spatial_results['linear_model_stats']['r_squared'],
                     "Residuals vs Fitted", # plot_type
                     spatial_results['linear_factors_used'] # factors_used
+                )
+
+        # Save refined linear spatial results
+        if spatial_results['refined_linear_summary_df'] is not None:
+            spatial_results["refined_linear_summary_df"].to_csv(os.path.join(model_output_dir, "spatial_linear_refined_regression_details.csv"), index=True)
+            print(f"  > Debug: refined_linear_model_spatial is None: {spatial_results['refined_linear_model_spatial'] is None}")
+            if spatial_results['refined_linear_model_spatial'] is not None:
+                pd.DataFrame({
+                    'residuals': spatial_results['refined_linear_model_spatial'].resid,
+                    'fitted_values': spatial_results['refined_linear_model_spatial'].fittedvalues
+                }).to_csv(os.path.join(model_output_dir, 'spatial_linear_refined_residuals_fitted.csv'), index=False)
+                _generate_and_save_diagnostic_plots(
+                    spatial_results['refined_linear_model_spatial'],
+                    os.path.join(model_output_dir, "spatial_linear_refined"),
+                    spatial_results['refined_linear_model_stats']['r_squared'],
+                    "Residuals vs Fitted", # plot_type
+                    spatial_results['refined_linear_factors_used'], # factors_used
+                    refine_p_threshold=0.05 # Refined linear model always uses 0.05
                 )
 
         if spatial_results['nonlinear_summary_df'] is not None:
@@ -469,7 +560,7 @@ def main():
 
         # --- Z-law Analysis ---
         print("\n--- Z-law Analysis ---")
-        regression_results_Z = find_significant_factors(df_model_specific.copy(), refine_p_threshold=refine_p_threshold)
+        regression_results_Z = find_significant_factors(df_model_specific.copy(), refine_p_threshold=refine_p_threshold, output_dir=model_output_dir)
 
         current_model_summary = {'model_id': model_id}
 
