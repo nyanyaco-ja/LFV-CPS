@@ -5,6 +5,7 @@ import threading
 import os
 import sys
 import glob
+import datetime
 
 class App(tk.Tk):
     def __init__(self):
@@ -16,6 +17,7 @@ class App(tk.Tk):
         self.local_dir = tk.StringVar()
         self.global_csv = tk.StringVar()
         self.db_path = tk.StringVar(value=os.path.join(os.getcwd(), 'lfv_analysis.db'))
+        self.p_value_threshold = tk.DoubleVar(value=0.05) # Default p-value threshold
 
         # --- Widgets ---
         # Frame for inputs
@@ -36,6 +38,10 @@ class App(tk.Tk):
         tk.Label(input_frame, text="Database Path:").grid(row=2, column=0, sticky='w', padx=5, pady=2)
         tk.Entry(input_frame, textvariable=self.db_path, width=80).grid(row=2, column=1, sticky='ew')
 
+        # P-value Threshold for Ranking
+        tk.Label(input_frame, text="P-value Threshold (for Ranking):").grid(row=3, column=0, sticky='w', padx=5, pady=2)
+        tk.Entry(input_frame, textvariable=self.p_value_threshold, width=10).grid(row=3, column=1, sticky='w')
+
         input_frame.grid_columnconfigure(1, weight=1)
 
         # Frame for buttons
@@ -51,8 +57,9 @@ class App(tk.Tk):
         self.pdp_threshold_button = tk.Button(button_frame, text="3. Run PDP Threshold Analysis", command=self.run_pdp_threshold_analysis, width=30, height=2)
         self.pdp_threshold_button.pack(side='left', padx=10)
 
-        self.rank_features_button = tk.Button(button_frame, text="4. Generate Feature Ranking", command=self.run_feature_ranking, width=30, height=2)
-        self.rank_features_button.pack(side='left', padx=10)
+        # The rank_features_button is now redundant as ranking is automated after PDP threshold analysis
+        # self.rank_features_button = tk.Button(button_frame, text="4. Generate Feature Ranking", command=self.run_feature_ranking, width=30, height=2)
+        # self.rank_features_button.pack(side='left', padx=10)
 
         # Frame for output
         output_frame = tk.Frame(self, padx=10, pady=10)
@@ -124,14 +131,6 @@ class App(tk.Tk):
             return
         latest_analysis_dir = max(list_of_dirs, key=os.path.getmtime)
 
-        # Find the latest pdp_threshold_summary.csv
-        threshold_results_dir = os.path.join(latest_analysis_dir, 'model_model3', 'threshold_results')
-        input_csv_path = os.path.join(threshold_results_dir, 'pdp_threshold_summary.csv')
-        
-        if not os.path.exists(input_csv_path):
-            self.log_message(f"Error: PDP threshold summary CSV not found: {input_csv_path}. Please run 'Run PDP Threshold Analysis' first.\n")
-            return
-
         # Output CSV will be in the same directory as input_csv by default
         # The cli.py command will handle timestamping if output_csv is not provided
         cmd = [
@@ -139,6 +138,14 @@ class App(tk.Tk):
             'cli.py', 'rank_features',
             '--base_analysis_dir', latest_analysis_dir
         ]
+        # Add p-value threshold if set
+        try:
+            p_val = self.p_value_threshold.get()
+            if p_val is not None and p_val >= 0 and p_val <= 1:
+                cmd.extend(['--p_value_threshold', str(p_val)])
+        except tk.TclError:
+            self.log_message("Warning: Invalid p-value threshold. Using default (no filtering).\n")
+            
         self.run_command(cmd)
 
     def run_command(self, cmd):
@@ -154,7 +161,7 @@ class App(tk.Tk):
         self.import_button.config(state='disabled')
         self.analyze_button.config(state='disabled')
         self.pdp_threshold_button.config(state='disabled')
-        self.rank_features_button.config(state='disabled')
+        # self.rank_features_button.config(state='disabled') # This button is now redundant
 
         # Run the command in a separate thread to keep the GUI responsive
         thread = threading.Thread(target=self._execute_subprocess, args=(cmd,))
@@ -196,7 +203,7 @@ class App(tk.Tk):
         self.import_button.config(state='normal')
         self.analyze_button.config(state='normal')
         self.pdp_threshold_button.config(state='normal')
-        self.rank_features_button.config(state='normal')
+        # self.rank_features_button.config(state='normal') # This button is now redundant
 
 if __name__ == "__main__":
     app = App()

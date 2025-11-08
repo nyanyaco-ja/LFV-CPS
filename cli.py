@@ -33,6 +33,7 @@ def main():
     parser_rank_features = subparsers.add_parser('rank_features', help='Generate a ranking table for features based on PDP threshold analysis.')
     parser_rank_features.add_argument('--base_analysis_dir', required=True, help='Path to the base analysis results directory (e.g., analysis_results_YYYYMMDD_HHMMSS/model_model3/).')
     parser_rank_features.add_argument('--output_csv', help='Path to save the generated feature ranking CSV table. Defaults to a timestamped file in the threshold_results directory.')
+    parser_rank_features.add_argument('--p_value_threshold', type=float, default=None, help='P-value threshold for filtering features. Only features with p-value less than this threshold will be included in the ranking.')
 
     args = parser.parse_args()
 
@@ -156,6 +157,8 @@ def main():
             '--base_analysis_dir', args.base_analysis_dir,
             '--output_csv', ranking_output_csv
         ]
+        if args.p_value_threshold is not None:
+            ranker_cmd.extend(['--p_value_threshold', str(args.p_value_threshold)])
 
         ranker_result = subprocess.run(ranker_cmd, capture_output=True, text=True, encoding='utf-8')
 

@@ -5,9 +5,16 @@ import matplotlib.pyplot as plt
 import numpy as np
 import glob
 
-def rank_features(base_analysis_dir, output_csv):
+def get_base_feature_name(feature_name):
+    """Removes '_sq' suffix from a feature name if present."""
+    if feature_name.endswith('_sq'):
+        return feature_name[:-3] # Remove '_sq'
+    return feature_name
+
+def rank_features(base_analysis_dir, output_csv, p_value_threshold=None):
     """
     Loads the PDP threshold summary, calculates ranking metrics including RPD, and saves a ranked table.
+    Optionally filters features based on p-value from regression details.
     """
     threshold_summary_path = os.path.join(base_analysis_dir, 'model_model3', 'threshold_results', 'pdp_threshold_summary.csv')
     pdp_plots_dir = os.path.join(base_analysis_dir, 'model_model3', 'pdp_plots')
@@ -24,6 +31,37 @@ def rank_features(base_analysis_dir, output_csv):
     if df.empty:
         print("No data found in the input CSV for ranking.")
         return
+
+    # --- Optional: Filter features by p-value ---
+    if p_value_threshold is not None:
+        print(f"Filtering features with p-value threshold: {p_value_threshold}")
+        regression_details_path = os.path.join(base_analysis_dir, 'model_model3', 'Z_nonlinear_regression_details.csv')
+        try:
+            regression_df = pd.read_csv(regression_details_path)
+            # Filter out 'const' if present, as it's not a feature for ranking
+            regression_df = regression_df[regression_df['Unnamed: 0'] != 'const']
+            
+            # Assuming 'p_value' is the p-value column in regression details
+            significant_features_df = regression_df[regression_df['p_value'] < p_value_threshold]
+            significant_feature_names = significant_features_df['Unnamed: 0'].tolist()
+            
+            # Map features in df to their base names for filtering
+            df['base_feature'] = df['feature'].apply(get_base_feature_name)
+            df = df[df['base_feature'].isin(significant_feature_names)]
+            df = df.drop(columns=['base_feature']) # Drop the temporary column
+            
+            if df.empty:
+                print(f"No significant features found below p-value threshold {p_value_threshold}. Aborting ranking.")
+                return
+            else:
+                print(f"Ranking {len(df)} significant features.")
+
+        except FileNotFoundError:
+            print(f"Warning: Regression details CSV not found at {regression_details_path}. Skipping p-value filtering.")
+        except KeyError:
+            print(f"Warning: 'P>|t|' or 'feature' column not found in regression details CSV. Skipping p-value filtering.")
+        except Exception as e:
+            print(f"Error during p-value filtering: {e}. Skipping p-value filtering.")
 
     # --- Calculate Range of Partial Dependence (RPD) ---
     rpd_data = []
@@ -120,6 +158,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Generate a ranking table for features based on PDP threshold analysis.")
     parser.add_argument('--base_analysis_dir', required=True, help='Path to the base analysis results directory (e.g., analysis_results_YYYYMMDD_HHMMSS/model_model3/).')
     parser.add_argument('--output_csv', required=True, help='Path to save the generated feature ranking CSV table.')
+    parser.add_argument('--p_value_threshold', type=float, default=None, help='P-value threshold for filtering features. Only features with p-value less than this threshold will be included in the ranking.')
     args = parser.parse_args()
 
-    rank_features(args.base_analysis_dir, args.output_csv)
+    rank_features(args.base_analysis_dir, args.output_csv, args.p_value_threshold)
