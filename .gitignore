@@ -3,3 +3,5 @@ lfv_analysis.db*
 venv/
 analysis_results_*/
 __pycache__/
+local_summary.csv
+anomaly_results_*.csv
