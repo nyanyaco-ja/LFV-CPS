@@ -74,6 +74,9 @@ class App(tk.Tk):
         self.anomaly_button = tk.Button(button_frame, text="4. Run Anomaly Detection", command=self.run_anomaly_detection, width=30, height=2)
         self.anomaly_button.pack(side='left', padx=10)
 
+        self.spatial_analysis_button = tk.Button(button_frame, text="5. Run Spatial Analysis", command=self.run_spatial_analysis, width=20, height=2)
+        self.spatial_analysis_button.pack(side='left', padx=10)
+
         # The rank_features_button is now redundant as ranking is automated after PDP threshold analysis
         # self.rank_features_button = tk.Button(button_frame, text="4. Generate Feature Ranking", command=self.run_feature_ranking, width=30, height=2)
         # self.rank_features_button.pack(side='left', padx=10)
@@ -210,7 +213,23 @@ class App(tk.Tk):
         ]
         self.run_command(cmd)
 
-    def run_command(self, cmd):
+    def run_spatial_analysis(self):
+        # Find the latest analysis results directory
+        list_of_dirs = glob.glob('analysis_results_*/')
+        if not list_of_dirs:
+            self.log_message("Error: No analysis results directories found. Please run 'Run Analysis' first.\n")
+            return
+        latest_analysis_dir = max(list_of_dirs, key=os.path.getmtime)
+
+        cmd = [
+            sys.executable,
+            'cli.py', 'spatial-analysis',
+            '--db_path', self.db_path.get(),
+            '--output_dir', latest_analysis_dir # Pass the latest analysis dir to spatial-analysis
+        ]
+        self.run_command(cmd, analysis_dir=latest_analysis_dir)
+
+    def run_command(self, cmd, analysis_dir=None):
         # Simplified check, assuming db_path is always set by default value
         if not self.db_path.get(): 
             self.log_message("Error: Database path is not set.\n")
@@ -224,13 +243,14 @@ class App(tk.Tk):
         self.analyze_button.config(state='disabled')
         self.pdp_threshold_button.config(state='disabled')
         self.anomaly_button.config(state='disabled') # Disable new button
+        self.spatial_analysis_button.config(state='disabled') # Disable spatial analysis button
         # self.rank_features_button.config(state='disabled') # This button is now redundant
 
         # Run the command in a separate thread to keep the GUI responsive
-        thread = threading.Thread(target=self._execute_subprocess, args=(cmd,))
+        thread = threading.Thread(target=self._execute_subprocess, args=(cmd, analysis_dir))
         thread.start()
 
-    def _execute_subprocess(self, cmd):
+    def _execute_subprocess(self, cmd, analysis_dir=None):
         try:
             # Force the subprocess to use UTF-8 for its output
             env = os.environ.copy()
@@ -270,6 +290,23 @@ class App(tk.Tk):
                         self.log_message(f"Automatically set Ranking CSV for Anomaly: {path}\n")
                         break
             
+            # If spatial-analysis command was successful, log the paths to the output files
+            if "spatial-analysis" in cmd and process.returncode == 0 and analysis_dir:
+                # The spatial analysis output files are saved directly into the analysis_dir
+                insights_md_path = os.path.join(analysis_dir, 'spatial_analysis_insights.md')
+                integrated_csv_path = os.path.join(analysis_dir, 'integrated_analysis_results.csv')
+                
+                self.log_message(f"\nSpatial Analysis Results:")
+                self.log_message(f"  Insights: {insights_md_path}")
+                self.log_message(f"  Integrated Data: {integrated_csv_path}")
+                
+                # Optionally, read and display the content of the insights MD file
+                if os.path.exists(insights_md_path):
+                    with open(insights_md_path, 'r', encoding='utf-8') as f:
+                        self.log_message(f"\n--- Spatial Analysis Insights ---\n{f.read()}\n---------------------------------\n")
+                else:
+                    self.log_message("\nWarning: Spatial analysis insights Markdown file not found.\n")
+
         except Exception as e:
             self.log_message(f"\nError executing command: {e}\n")
         finally:
@@ -289,6 +326,7 @@ class App(tk.Tk):
         self.analyze_button.config(state='normal')
         self.pdp_threshold_button.config(state='normal')
         self.anomaly_button.config(state='normal') # Enable new button
+        self.spatial_analysis_button.config(state='normal') # Enable spatial analysis button
         # self.rank_features_button.config(state='normal') # This button is now redundant
 
 if __name__ == "__main__":

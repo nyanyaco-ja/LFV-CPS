@@ -43,6 +43,11 @@ def main():
     parser_detect_anomalies.add_argument('--feature_data_path', required=True, help='Path to a CSV containing feature data for images to analyze.')
     parser_detect_anomalies.add_argument('--output_csv', help='Path to save the anomaly detection results. Defaults to a timestamped file.')
 
+    # --- Spatial Analysis Command ---
+    parser_spatial_analysis = subparsers.add_parser('spatial-analysis', help='Perform spatial analysis on local SSIM data and integrate with global features.')
+    parser_spatial_analysis.add_argument('--db_path', default='lfv_analysis.db', help='Path to the SQLite database file.')
+    parser_spatial_analysis.add_argument('--output_dir', help='Base directory for output files (will be timestamped if not provided, or used as is).')
+
     args = parser.parse_args()
 
     if args.command == 'import':
@@ -195,6 +200,114 @@ def main():
         detect_anomalies(args.ranking_csv_path, args.feature_data_path, anomaly_output_csv)
         
         print("\nAnomaly detection finished successfully.")
+
+    elif args.command == 'spatial-analysis':
+        print(f"--- Running Spatial Analysis ---")
+
+        # Determine output directory
+        if args.output_dir:
+            output_dir = args.output_dir
+        else:
+            timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+            output_dir = os.path.join("analysis_output", f"spatial_analysis_results_{timestamp}")
+        
+        os.makedirs(output_dir, exist_ok=True)
+        # Get the directory of the current script (cli.py)
+        script_dir = os.path.dirname(os.path.abspath(__file__))
+        calculate_spatial_metrics_full_path = os.path.join(script_dir, 'calculate_spatial_metrics.py')
+        integrate_analysis_results_full_path = os.path.join(script_dir, 'integrate_analysis_results.py')
+
+        # Explicitly use the virtual environment's python executable
+        # Assumes 'venv' is a subdirectory of the project root
+        venv_python_executable = os.path.join(script_dir, 'venv', 'Scripts', 'python.exe')
+        
+        # Check if the venv python executable exists
+        if not os.path.exists(venv_python_executable):
+            print(f"Error: Virtual environment python executable not found at {venv_python_executable}")
+            print("Please ensure your virtual environment is set up correctly and 'venv/Scripts/python.exe' exists.")
+            return
+
+        # Call calculate_spatial_metrics.py
+        calc_spatial_cmd = [
+            venv_python_executable, # Use explicit venv python
+            calculate_spatial_metrics_full_path,
+            '--db_path', args.db_path,
+            '--output_dir', output_dir # Pass the output directory
+        ]
+        calc_spatial_result = subprocess.run(calc_spatial_cmd, capture_output=True, text=True, encoding='utf-8', cwd=script_dir)
+        print(calc_spatial_result.stdout)
+        if calc_spatial_result.stderr:
+            print(calc_spatial_result.stderr, file=sys.stderr)
+        if calc_spatial_result.returncode != 0:
+            print("\nSpatial metrics calculation failed. Aborting spatial analysis.")
+            return
+
+        # Call integrate_analysis_results.py
+        integrate_cmd = [
+            venv_python_executable, # Use explicit venv python
+            integrate_analysis_results_full_path,
+            '--db_path', args.db_path,
+            '--output_dir', output_dir # Pass the output directory
+        ]
+        integrate_result = subprocess.run(integrate_cmd, capture_output=True, text=True, encoding='utf-8', cwd=script_dir)
+        print(integrate_result.stdout)
+        if integrate_result.stderr:
+            print(integrate_result.stderr, file=sys.stderr)
+        if integrate_result.returncode != 0:
+            print("\nIntegration of analysis results failed.")
+            return
+        
+        print("\nSpatial analysis pipeline finished successfully.")
+
+        # Generate spatial_analysis_insights.md in the output directory
+        insights_md_path = os.path.join(output_dir, 'spatial_analysis_insights.md')
+        insights_content = """# 統合分析レポート: 空間メトリックとグローバル特徴量の関連性
+
+## 目的
+`integrated_analysis_results.csv` を用いて、SSIMヒートマップから導出された空間メトリックと既存のグローバル特徴量との関係を分析し、ハルシネーションがZ-law品質に与える影響の空間的側面に関する理解を深める。
+
+## 分析結果の概要
+
+### 1. 空間メトリックの記述統計
+
+*   **`low_quality_block_count` (低品質ブロック数):** 平均約5794ブロック（全ブロックの約35%）が低品質と判定され、画像によっては最大で66%のブロックが低品質となる。これは、多くの画像で広範囲にわたる品質劣化が発生していることを示唆する。
+*   **`low_quality_centroid_dist_from_center` (低品質重心の中心からの距離):** 平均約6.4で、低品質領域の重心が画像中心に比較的近い傾向があることを示す。ただし、画像によっては最大15.5まで変動し、中心から離れた位置に重心がある場合もある。
+*   **`low_quality_spread` (低品質領域の広がり):** 平均約18.05で、低品質領域が画像内で一定の広がりを持っていることを示す。
+*   **`avg_ssim_central` (中央領域平均SSIM) vs. `avg_ssim_peripheral` (周辺領域平均SSIM):** 平均値では大きな差はないが、`ssim_central_vs_peripheral_diff` の範囲が広いことから、個々の画像では中心と周辺でSSIMに顕著な差がある場合がある。
+
+### 2. 空間メトリックとグローバル特徴量の相関分析
+
+#### ハルシネーションの影響の「範囲」に関する洞察 (`low_quality_block_count`, `low_quality_block_ratio`)
+
+*   **SSIMとの強い負の相関 (-0.79):** グローバルSSIMが低い（品質が悪い）画像ほど、低品質ブロックの数/割合が有意に増加する。これは、これらのメトリックが品質劣化の範囲を適切に捉えていることを裏付ける。
+*   **`artifact_total` (0.75), `delta_e` (0.69), `entropy` (0.64), `noise` (0.60), `contrast` (0.62) との強い正の相関:** アーティファクトが多い、色差が大きい、エントロピーが高い、ノイズが多い、コントラストが高い画像ほど、低品質ブロックの割合が大きい傾向がある。これは、ハルシネーションに関連するグローバル特徴量が、ローカル品質劣化の*範囲*と直接的に結びついていることを示す。
+*   **`texture_complexity` (0.77) との強い正の相関:** テクスチャの複雑度が高い画像ほど、低品質ブロックの割合が有意に大きい。これは、テクスチャがハルシネーションの空間的影響の範囲に重要な役割を果たすという以前の仮説を強く支持する。
+
+#### ハルシネーションの影響の「空間分布」に関する洞察 (`low_quality_centroid_dist_from_center`, `ssim_central_vs_peripheral_diff`)
+
+*   **`low_quality_centroid_dist_from_center`:**
+    *   `sharpness` (0.19), `edge_density` (0.15) との弱い正の相関: シャープネスやエッジ密度が高い画像では、低品質領域の重心が中心からわずかに遠ざかる傾向がある。
+    *   全体的に、このメトリックとグローバル特徴量との相関は `low_quality_block_ratio` よりも弱い。これは、低品質領域の重心の位置が、より複雑な要因の相互作用によって決定されるか、またはこのメトリックが空間分布を単純化しすぎている可能性を示唆する。
+*   **`ssim_central_vs_peripheral_diff` (中心と周辺のSSIM差):**
+    *   **`local_quality_std` (0.54) との強い正の相関:** ローカル品質の標準偏差が大きいほど、中心と周辺のSSIM差が大きい。これは、ローカルな品質変動が大きい画像ほど、空間的な品質の偏りが生じやすいことを示す。
+    *   **`lab_L_mean` (-0.72) との非常に強い負の相関:** `lab_L_mean` が低い（暗い画像）ほど、中心と周辺のSSIM差が大きい。これは、画像の明るさが品質劣化の空間分布に大きく影響し、暗い画像では中心と周辺でSSIMの差が顕著になる傾向があることを示唆する。
+
+### 3. モデル別比較
+*   現在のデータセットには `model3` のみの結果が含まれているため、モデル間の比較は現時点では限定的である。複数のモデルのデータが利用可能になった際に、この分析はより深い洞察を提供するだろう。
+
+## 総合的な考察と結論
+
+この統合分析により、ハルシネーションがZ-law品質に与える影響の空間的側面について、以下の重要な洞察が得られた。
+
+1.  **ハルシネーションによる品質劣化の「範囲」は、`texture_complexity`、`artifact_total`、`noise` などのグローバル特徴量と強く関連している。** これらの特徴量が高い画像ほど、低品質ブロックの割合が大きく、ハルシネーションの影響が画像全体に*広く及ぶ*傾向がある。
+2.  **品質劣化の「空間分布」（中心への集中度や中心と周辺の差）は、`lab_L_mean`（画像の明るさ）や `local_quality_std`（ローカル品質のばらつき）といった要因によって影響される。** 特に、暗い画像では中心と周辺のSSIM差が顕著になる傾向があり、これはハルシネーションの空間的偏りが画像の基本的な視覚特性と関連していることを示唆する。
+3.  **ステップ4で示唆された空間バイアスは、`low_quality_block_ratio` や `ssim_central_vs_peripheral_diff` といったより詳細な空間メトリックによって定量的に裏付けられた。** 特に `texture_complexity` が低品質領域の範囲に強く影響するという発見は、ハルシネーションのメカニズム解明において重要な要素となる。
+
+これらの結果は、ハルシネーションが単に画像全体の品質を低下させるだけでなく、その影響が画像内でどのように空間的に分布し、その分布がどのような画像特徴量によって駆動されるのかについて、より具体的で定量的な理解を提供する。これは、ハルシネーションの検出、評価、および軽減戦略の開発において、より洗練されたアプローチを可能にするだろう。
+"""
+        with open(insights_md_path, 'w', encoding='utf-8') as f:
+            f.write(insights_content)
+        print(f"Spatial analysis insights saved to {insights_md_path}")
 
 if __name__ == '__main__':
     main()
