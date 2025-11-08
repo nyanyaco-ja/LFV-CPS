@@ -5,6 +5,7 @@ import sys
 import datetime
 from database import create_tables, get_db_connection
 from data_importer import import_local_csvs, import_global_csv
+from anomaly_detector import detect_anomalies # Import the new module
 
 def main():
     parser = argparse.ArgumentParser(description="LFV-CPS: AI Forgery Proof System")
@@ -22,6 +23,7 @@ def main():
     parser_analyze.add_argument('--output_csv', default='LFV_Proof_Summary.csv', help='Path for the output summary CSV.')
     parser_analyze.add_argument('--output_dir', help='Base directory for output files (will be timestamped).')
     parser_analyze.add_argument('--refine_p_threshold', type=float, default=0.05, help='P-value threshold for selecting significant factors in refined models.')
+    parser_analyze.add_argument('--output_global_features_csv', default='global_features_for_anomaly.csv', help='Path for the output global features CSV for anomaly detection.')
 
     # --- PDP Threshold Analyze Command ---
     parser_pdp_threshold = subparsers.add_parser('pdp_threshold_analyze', help='Analyze PDP CSVs for significant thresholds.')
@@ -34,6 +36,12 @@ def main():
     parser_rank_features.add_argument('--base_analysis_dir', required=True, help='Path to the base analysis results directory (e.g., analysis_results_YYYYMMDD_HHMMSS/model_model3/).')
     parser_rank_features.add_argument('--output_csv', help='Path to save the generated feature ranking CSV table. Defaults to a timestamped file in the threshold_results directory.')
     parser_rank_features.add_argument('--p_value_threshold', type=float, default=None, help='P-value threshold for filtering features. Only features with p-value less than this threshold will be included in the ranking.')
+
+    # --- Anomaly Detection Command ---
+    parser_detect_anomalies = subparsers.add_parser('detect_anomalies', help='Detect anomalies in feature data based on ranking rules.')
+    parser_detect_anomalies.add_argument('--ranking_csv_path', required=True, help='Path to the feature ranking CSV (e.g., p-value filtered).')
+    parser_detect_anomalies.add_argument('--feature_data_path', required=True, help='Path to a CSV containing feature data for images to analyze.')
+    parser_detect_anomalies.add_argument('--output_csv', help='Path to save the anomaly detection results. Defaults to a timestamped file.')
 
     args = parser.parse_args()
 
@@ -62,16 +70,17 @@ def main():
         os.makedirs(output_dir, exist_ok=True)
         print(f"Output will be saved in: {output_dir}/")
 
-        intermediate_csv = 'local_summary.csv'
+        local_summary_csv_path = os.path.join(output_dir, 'local_summary.csv')
+        global_features_csv_path = os.path.join(output_dir, args.output_global_features_csv)
         
-        print("--- Step 1: Running Data Extraction ---")
+        print("--- Step 1: Running Data Extraction (Local Summary & Global Features) ---")
         extractor_cmd = [
             sys.executable,
             'data_extractor.py',
             '--db_path', args.db_path,
-            '--output_csv', intermediate_csv
+            '--output_csv', local_summary_csv_path,
+            '--output_global_features_csv', global_features_csv_path
         ]
-        # Using subprocess.run to execute the script
         extractor_result = subprocess.run(extractor_cmd, capture_output=True, text=True, encoding='utf-8')
         
         print(extractor_result.stdout)
@@ -86,7 +95,7 @@ def main():
         analyzer_cmd = [
             sys.executable,
             'final_analyzer.py',
-            '--input_csv', intermediate_csv,
+            '--input_csv', local_summary_csv_path,
             '--db_path', args.db_path,
             '--output_csv', args.output_csv,
             '--output_dir', output_dir,
@@ -171,6 +180,21 @@ def main():
             return
         
         print("\nFeature ranking finished successfully.")
+
+    elif args.command == 'detect_anomalies':
+        print(f"--- Running Anomaly Detection ---")
+
+        # Determine output CSV path
+        if args.output_csv:
+            anomaly_output_csv = args.output_csv
+        else:
+            timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+            anomaly_output_csv = f"anomaly_results_{timestamp}.csv"
+        
+        # Call the detect_anomalies function from anomaly_detector.py
+        detect_anomalies(args.ranking_csv_path, args.feature_data_path, anomaly_output_csv)
+        
+        print("\nAnomaly detection finished successfully.")
 
 if __name__ == '__main__':
     main()

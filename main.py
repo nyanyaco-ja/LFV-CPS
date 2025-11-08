@@ -11,13 +11,15 @@ class App(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title("LFV-CPS: AI Forgery Proof System")
-        self.geometry("800x600")
+        self.geometry("800x750") # Adjusted geometry for new fields
 
         # --- Variables ---
         self.local_dir = tk.StringVar()
         self.global_csv = tk.StringVar()
         self.db_path = tk.StringVar(value=os.path.join(os.getcwd(), 'lfv_analysis.db'))
         self.p_value_threshold = tk.DoubleVar(value=0.05) # Default p-value threshold
+        self.ranking_csv_path = tk.StringVar() # New variable for ranking CSV
+        self.feature_data_path = tk.StringVar() # New variable for feature data CSV
 
         # --- Widgets ---
         # Frame for inputs
@@ -42,6 +44,17 @@ class App(tk.Tk):
         tk.Label(input_frame, text="P-value Threshold (for Ranking):").grid(row=3, column=0, sticky='w', padx=5, pady=2)
         tk.Entry(input_frame, textvariable=self.p_value_threshold, width=10).grid(row=3, column=1, sticky='w')
 
+        # Ranking CSV Path for Anomaly Detection
+        tk.Label(input_frame, text="Ranking CSV for Anomaly:").grid(row=4, column=0, sticky='w', padx=5, pady=2)
+        tk.Entry(input_frame, textvariable=self.ranking_csv_path, width=80).grid(row=4, column=1, sticky='ew')
+        tk.Button(input_frame, text="Browse...", command=self.browse_ranking_csv).grid(row=4, column=2, padx=5)
+
+        # Feature Data CSV Path for Anomaly Detection
+        tk.Label(input_frame, text="Feature Data for Anomaly:").grid(row=5, column=0, sticky='w', padx=5, pady=2)
+        tk.Entry(input_frame, textvariable=self.feature_data_path, width=80).grid(row=5, column=1, sticky='ew')
+        tk.Button(input_frame, text="Browse...", command=self.browse_feature_data_csv).grid(row=5, column=2, padx=5)
+
+
         input_frame.grid_columnconfigure(1, weight=1)
 
         # Frame for buttons
@@ -56,6 +69,10 @@ class App(tk.Tk):
 
         self.pdp_threshold_button = tk.Button(button_frame, text="3. Run PDP Threshold Analysis", command=self.run_pdp_threshold_analysis, width=30, height=2)
         self.pdp_threshold_button.pack(side='left', padx=10)
+
+        # New button for Anomaly Detection
+        self.anomaly_button = tk.Button(button_frame, text="4. Run Anomaly Detection", command=self.run_anomaly_detection, width=30, height=2)
+        self.anomaly_button.pack(side='left', padx=10)
 
         # The rank_features_button is now redundant as ranking is automated after PDP threshold analysis
         # self.rank_features_button = tk.Button(button_frame, text="4. Generate Feature Ranking", command=self.run_feature_ranking, width=30, height=2)
@@ -77,6 +94,16 @@ class App(tk.Tk):
         path = filedialog.askopenfilename(title="Select Global CSV File", filetypes=[("CSV files", "*.csv"), ("All files", "*.*")] )
         if path:
             self.global_csv.set(path)
+
+    def browse_ranking_csv(self):
+        path = filedialog.askopenfilename(title="Select Feature Ranking CSV", filetypes=[("CSV files", "*.csv"), ("All files", "*.*")] )
+        if path:
+            self.ranking_csv_path.set(path)
+
+    def browse_feature_data_csv(self):
+        path = filedialog.askopenfilename(title="Select Feature Data CSV for Anomaly Detection", filetypes=[("CSV files", "*.csv"), ("All files", "*.*")] )
+        if path:
+            self.feature_data_path.set(path)
 
     def run_import(self):
         cmd = [
@@ -148,6 +175,41 @@ class App(tk.Tk):
             
         self.run_command(cmd)
 
+    def run_anomaly_detection(self):
+        ranking_csv = self.ranking_csv_path.get()
+        feature_data_csv = self.feature_data_path.get()
+
+        if not ranking_csv:
+            self.log_message("Error: Please select a Feature Ranking CSV for anomaly detection.\n")
+            return
+        if not feature_data_csv:
+            self.log_message("Error: Please select a Feature Data CSV for anomaly detection.\n")
+            return
+        
+        # Find the latest analysis results directory
+        list_of_dirs = glob.glob('analysis_results_*/')
+        if not list_of_dirs:
+            self.log_message("Error: No analysis results directories found. Please run 'Run Analysis' first.\n")
+            return
+        latest_analysis_dir = max(list_of_dirs, key=os.path.getmtime)
+
+        # Create a subdirectory for anomaly results within the latest analysis directory
+        anomaly_output_dir = os.path.join(latest_analysis_dir, 'anomaly_results')
+        os.makedirs(anomaly_output_dir, exist_ok=True)
+
+        # Generate timestamped output CSV name within the anomaly_output_dir
+        timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+        output_csv_name = os.path.join(anomaly_output_dir, f"anomaly_results_{timestamp}.csv")
+
+        cmd = [
+            sys.executable,
+            'cli.py', 'detect_anomalies',
+            '--ranking_csv_path', ranking_csv,
+            '--feature_data_path', feature_data_csv,
+            '--output_csv', output_csv_name
+        ]
+        self.run_command(cmd)
+
     def run_command(self, cmd):
         # Simplified check, assuming db_path is always set by default value
         if not self.db_path.get(): 
@@ -161,6 +223,7 @@ class App(tk.Tk):
         self.import_button.config(state='disabled')
         self.analyze_button.config(state='disabled')
         self.pdp_threshold_button.config(state='disabled')
+        self.anomaly_button.config(state='disabled') # Disable new button
         # self.rank_features_button.config(state='disabled') # This button is now redundant
 
         # Run the command in a separate thread to keep the GUI responsive
@@ -175,15 +238,37 @@ class App(tk.Tk):
 
             process = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding='utf-8', creationflags=subprocess.CREATE_NO_WINDOW, env=env)
             
+            output_lines = []
             for line in iter(process.stdout.readline, ''):
                 self.log_message(line)
+                output_lines.append(line)
             
             process.stdout.close()
             process.wait()
             
+            # If analyze command was successful, try to set feature_data_path
+            if "analyze" in cmd and process.returncode == 0:
+                # Parse output_lines to find the path to global_features_for_anomaly.csv
+                for line in output_lines:
+                    if "Successfully extracted and saved global features for anomaly detection to" in line:
+                        path = line.split("to ")[-1].strip()
+                        self.after(0, lambda: self.feature_data_path.set(path))
+                        self.log_message(f"Automatically set Feature Data for Anomaly: {path}\n")
+                        break
+
             # If pdp_threshold_analyze was successful, automatically run feature ranking
             if "pdp_threshold_analyze" in cmd and process.returncode == 0:
                 self.after(0, self.run_feature_ranking) # Schedule on main thread
+            
+            # If rank_features command was successful, try to set ranking_csv_path
+            if "rank_features" in cmd and process.returncode == 0:
+                # Parse output_lines to find the path to the generated feature ranking CSV
+                for line in output_lines:
+                    if "Feature ranking table saved to" in line:
+                        path = line.split("to ")[-1].strip()
+                        self.after(0, lambda: self.ranking_csv_path.set(path))
+                        self.log_message(f"Automatically set Ranking CSV for Anomaly: {path}\n")
+                        break
             
         except Exception as e:
             self.log_message(f"\nError executing command: {e}\n")
@@ -203,6 +288,7 @@ class App(tk.Tk):
         self.import_button.config(state='normal')
         self.analyze_button.config(state='normal')
         self.pdp_threshold_button.config(state='normal')
+        self.anomaly_button.config(state='normal') # Enable new button
         # self.rank_features_button.config(state='normal') # This button is now redundant
 
 if __name__ == "__main__":

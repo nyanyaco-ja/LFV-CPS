@@ -42,25 +42,61 @@ def extract_z(conn):
     print(f"  > Calculated Z for {len(df)} images.")
     return df
 
+def extract_global_features(conn):
+    """機能C: global_analysisテーブルからすべての特徴量を抽出する。"""
+    print("Extracting global features for anomaly detection...")
+    query = "SELECT * FROM global_analysis;"
+    df = pd.read_sql_query(query, conn)
+    print(f"  > Extracted {len(df)} rows of global features.")
+    return df
+
 def main():
     parser = argparse.ArgumentParser(description="Extract summary data from the LFV-CPS database.")
     parser.add_argument('--db_path', default='lfv_analysis.db', help='Path to the SQLite database file.')
     parser.add_argument('--output_csv', default='local_summary.csv', help='Path for the output summary CSV.')
+    parser.add_argument('--output_global_features_csv', default='global_features_for_anomaly.csv', help='Path for the output global features CSV for anomaly detection.')
     args = parser.parse_args()
 
-    print(f"Connecting to database: {args.db_path}")
-    conn = get_db_connection(args.db_path)
+    conn = None
+    try:
+        print(f"Connecting to database: {args.db_path}")
+        conn = get_db_connection(args.db_path)
 
-    df_x1 = extract_x1(conn)
-    df_z = extract_z(conn)
+        print("Extracting X1 (Min SSIM coordinates)...")
+        df_x1 = extract_x1(conn)
+        print(f"  > Found {len(df_x1)} X1 coordinates.")
 
-    conn.close()
+        print("Extracting Z (Shallow SSIM Percentage)...")
+        df_z = extract_z(conn)
+        print(f"  > Calculated Z for {len(df_z)} images.")
 
-    print("Merging extracted data...")
-    df_summary = pd.merge(df_x1, df_z, on=['condition_name', 'model_id', 'image_id', 'processing_type'])
-    
-    df_summary.to_csv(args.output_csv, index=False)
-    print(f"Successfully extracted and saved data to {args.output_csv}")
+        print("Extracting global features for anomaly detection...")
+        df_global_features = extract_global_features(conn)
+        print(f"  > Extracted {len(df_global_features)} rows of global features.")
+
+        print("Merging extracted local data...")
+        df_summary = pd.merge(df_x1, df_z, on=['condition_name', 'model_id', 'image_id', 'processing_type'])
+        
+        df_summary.to_csv(args.output_csv, index=False)
+        print(f"Successfully extracted and saved local summary data to {args.output_csv}")
+
+        df_global_features.to_csv(args.output_global_features_csv, index=False)
+        print(f"Successfully extracted and saved global features for anomaly detection to {args.output_global_features_csv}")
+
+    except FileNotFoundError as e:
+        print(f"Error: File not found - {e}", file=sys.stderr)
+        sys.exit(1)
+    except pd.errors.EmptyDataError:
+        print("Error: No data to process in one of the dataframes.", file=sys.stderr)
+        sys.exit(1)
+    except Exception as e:
+        print(f"An unexpected error occurred: {e}", file=sys.stderr)
+        import traceback
+        traceback.print_exc(file=sys.stderr)
+        sys.exit(1)
+    finally:
+        if conn:
+            conn.close()
 
 if __name__ == "__main__":
     main()
