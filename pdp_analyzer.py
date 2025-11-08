@@ -1,10 +1,12 @@
 import os
 import matplotlib.pyplot as plt
+from matplotlib.ticker import FormatStrFormatter
 from sklearn.inspection import partial_dependence
 import pandas as pd
 import numpy as np
 import statsmodels.api as sm
 import traceback
+import plotly.graph_objects as go
 
 class StatsmodelsWrapper:
     def __init__(self, model):
@@ -62,35 +64,126 @@ def generate_pdp_plots(model, X_data, feature_names, output_dir, model_id, plot_
             y_values = pdp_results['average'][0]
             slopes = np.gradient(y_values, x_values)
 
-            # Plotting
-            fig, ax = plt.subplots(figsize=(12, 8)) # Wider figure for legend
+            # --- Dynamic Slope Scaling ---
+            max_abs_slope = np.max(np.abs(slopes))
+            scaled_slopes = slopes
+            slope_axis_label = "Slope"
+
+            if 0 < max_abs_slope < 1.0:
+                exponent = int(np.floor(np.log10(max_abs_slope)))
+                # Choose a 'nice' exponent, a multiple of 3
+                nice_exponent = 3 * (exponent // 3)
+                if nice_exponent > 0: # handle edge cases
+                    nice_exponent = 0
+                
+                scaling_factor = 10**(-nice_exponent)
+                scaled_slopes = slopes * scaling_factor
+                # Use superscript for the exponent in the label
+                slope_axis_label = f"Slope (x 10⁻³)" if nice_exponent == -3 else f"Slope (x 10⁻⁶)" if nice_exponent == -6 else f"Slope (x 10⁻⁹)" if nice_exponent == -9 else f"Slope (x 1e{nice_exponent})"
+
+            # Define title before using it in both plots
+            title = f"Partial Dependence and Slope for {feature} on {model_id} ({plot_type})"
+
+            # --- Matplotlib (PNG) Plotting ---
+            fig, ax = plt.subplots(figsize=(12, 8))
             
-            # Plot PDP on primary axis
             line1, = ax.plot(x_values, y_values, color='blue', label='Partial Dependence')
             ax.set_xlabel(feature, fontsize=12)
             ax.set_ylabel('Partial Dependence', color='blue', fontsize=12)
             ax.tick_params(axis='y', labelcolor='blue')
 
-            # Create second y-axis for slope
             ax2 = ax.twinx()
-            line2, = ax2.plot(x_values, slopes, color='red', linestyle='--', label='Slope')
-            ax2.set_ylabel('Slope', color='red', fontsize=12)
+            
+            # --- Dynamic Precision Formatting ---
+            # Determine appropriate precision for display
+            max_abs_scaled_slope = np.max(np.abs(scaled_slopes))
+            if max_abs_scaled_slope == 0:
+                precision = 4
+            elif max_abs_scaled_slope >= 10:
+                precision = 2 
+            elif max_abs_scaled_slope >= 1:
+                precision = 3
+            else:
+                precision = 4
+            
+            formatter = FormatStrFormatter(f'%.{precision}f')
+            ax2.yaxis.set_major_formatter(formatter)
+            # ------------------------------------
+
+            line2, = ax2.plot(x_values, scaled_slopes, color='red', linestyle='--', label='Slope')
+            ax2.set_ylabel(slope_axis_label, color='red', fontsize=12)
             ax2.tick_params(axis='y', labelcolor='red')
             
-            # Add a legend for both lines
             ax.legend(handles=[line1, line2], loc='upper left')
-
-            # Move title to bottom
-            title = f"Partial Dependence and Slope for {feature} on {model_id} ({plot_type})"
             fig.suptitle(title, y=0.03, va='bottom', ha='center', fontsize=14)
             
-            plt.tight_layout(rect=[0, 0.05, 1, 1]) # Adjust layout for bottom title
+            plt.tight_layout(rect=[0, 0.05, 1, 1])
+            
+            slope_tick_vals = ax2.get_yticks()
+            slope_tick_text = [label.get_text() for label in ax2.get_yticklabels()]
+
             image_path = os.path.join(pdp_dir, f"pdp_{model_id}_{plot_type}_{feature}.png")
             plt.savefig(image_path)
             plt.close()
-            print(f"  > Saved PDP with slope to {image_path}")
+            print(f"  > Saved Matplotlib PNG to {image_path}")
 
-            # Save data
+            # --- Plotly (HTML) Plotting ---
+            plotly_fig = go.Figure()
+
+            plotly_fig.add_trace(go.Scatter(
+                x=x_values, y=y_values,
+                mode='lines',
+                name='Partial Dependence',
+                yaxis='y1',
+                line=dict(color='blue'),
+                hovertemplate=f'<b>{feature}</b>: %{{x}}<br><b>Partial Dependence</b>: %{{y:.4f}}<extra></extra>'
+            ))
+
+            plotly_fig.add_trace(go.Scatter(
+                x=x_values, y=scaled_slopes,
+                mode='lines',
+                name='Slope',
+                yaxis='y2',
+                line=dict(color='red', dash='dash'),
+                hovertemplate=f'<b>{feature}</b>: %{{x}}<br><b>Slope</b>: %{{y:.4f}}<extra></extra>'
+            ))
+
+            plotly_fig.update_layout(
+                title=dict(
+                    text=title,
+                    y=0.05,
+                    x=0.5,
+                    xanchor='center',
+                    yanchor='bottom'
+                ),
+                xaxis_title=feature,
+                yaxis=dict(
+                    title=dict(
+                        text='Partial Dependence',
+                        font=dict(color='blue')
+                    ),
+                    tickfont=dict(color='blue')
+                ),
+                yaxis2=dict(
+                    title=dict(
+                        text=slope_axis_label,
+                        font=dict(color='red')
+                    ),
+                    tickfont=dict(color='red'),
+                    overlaying='y',
+                    side='right',
+                    tickvals=slope_tick_vals,
+                    ticktext=slope_tick_text
+                ),
+                legend=dict(x=0.01, y=0.99, xanchor='left', yanchor='top'),
+                hovermode='x unified'
+            )
+            
+            html_path = os.path.join(pdp_dir, f"pdp_{model_id}_{plot_type}_{feature}.html")
+            plotly_fig.write_html(html_path)
+            print(f"  > Saved Plotly HTML to {html_path}")
+
+            # Save data (original, unscaled slopes)
             pdp_data = pd.DataFrame({
                 'feature': feature,
                 'x_value': x_values,
