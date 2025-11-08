@@ -4,6 +4,7 @@ import subprocess
 import threading
 import os
 import sys
+import glob
 
 class App(tk.Tk):
     def __init__(self):
@@ -47,6 +48,9 @@ class App(tk.Tk):
         self.analyze_button = tk.Button(button_frame, text="2. Run Analysis", command=self.run_analysis, width=20, height=2)
         self.analyze_button.pack(side='left', padx=10)
 
+        self.pdp_threshold_button = tk.Button(button_frame, text="3. Run PDP Threshold Analysis", command=self.run_pdp_threshold_analysis, width=30, height=2)
+        self.pdp_threshold_button.pack(side='left', padx=10)
+
         # Frame for output
         output_frame = tk.Frame(self, padx=10, pady=10)
         output_frame.pack(fill='both', expand=True)
@@ -83,14 +87,45 @@ class App(tk.Tk):
         ]
         self.run_command(cmd)
 
+    def run_pdp_threshold_analysis(self):
+        # Find the latest analysis results directory
+        list_of_dirs = glob.glob('analysis_results_*/')
+        if not list_of_dirs:
+            self.log_message("Error: No analysis results directories found. Please run 'Run Analysis' first.\n")
+            return
+        latest_analysis_dir = max(list_of_dirs, key=os.path.getmtime)
+        
+        # Assuming 'model_model3' is the relevant model output directory
+        pdp_csv_dir = os.path.join(latest_analysis_dir, 'model_model3', 'pdp_plots')
+        if not os.path.exists(pdp_csv_dir):
+            self.log_message(f"Error: PDP CSV directory not found: {pdp_csv_dir}. Please ensure analysis ran successfully.\n")
+            return
+
+        threshold_output_dir = os.path.join(latest_analysis_dir, 'model_model3', 'threshold_results')
+        os.makedirs(threshold_output_dir, exist_ok=True)
+
+        cmd = [
+            sys.executable,
+            'cli.py', 'pdp_threshold_analyze',
+            '--pdp_csv_dir', pdp_csv_dir,
+            '--output_dir', threshold_output_dir
+            # --threshold_sensitivity is optional, using default for now
+        ]
+        self.run_command(cmd)
+
     def run_command(self, cmd):
-        if not cmd[4]: # Check if local_dir or db_path is empty
-            self.log_message("Error: Please provide all required paths.")
+        # Simplified check, assuming db_path is always set by default value
+        if not self.db_path.get(): 
+            self.log_message("Error: Database path is not set.\n")
+            return
+        if "import" in cmd and (not self.local_dir.get() or not self.global_csv.get()):
+            self.log_message("Error: Please provide Local CSV Root Dir and Global CSV Path for import.\n")
             return
 
         self.log_message(f"Running command: {' '.join(cmd)}\n")
         self.import_button.config(state='disabled')
         self.analyze_button.config(state='disabled')
+        self.pdp_threshold_button.config(state='disabled')
 
         # Run the command in a separate thread to keep the GUI responsive
         thread = threading.Thread(target=self._execute_subprocess, args=(cmd,))
@@ -126,6 +161,7 @@ class App(tk.Tk):
     def enable_buttons(self):
         self.import_button.config(state='normal')
         self.analyze_button.config(state='normal')
+        self.pdp_threshold_button.config(state='normal')
 
 if __name__ == "__main__":
     app = App()

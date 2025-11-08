@@ -96,16 +96,10 @@ def generate_pdp_plots(model, X_data, feature_names, output_dir, model_id, plot_
             
             # --- Dynamic Precision Formatting ---
             # Determine appropriate precision for display
-            max_abs_scaled_slope = np.max(np.abs(scaled_slopes))
-            if max_abs_scaled_slope == 0:
-                precision = 4
-            elif max_abs_scaled_slope >= 10:
-                precision = 2 
-            elif max_abs_scaled_slope >= 1:
-                precision = 3
-            else:
-                precision = 4
+            # Fixed precision of 2 decimal places for scaled values, as requested for paper presentation.
+            precision = 2
             
+            from matplotlib.ticker import FormatStrFormatter
             formatter = FormatStrFormatter(f'%.{precision}f')
             ax2.yaxis.set_major_formatter(formatter)
             # ------------------------------------

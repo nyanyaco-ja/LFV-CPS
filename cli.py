@@ -115,7 +115,7 @@ def main():
         threshold_analyzer_cmd = [
             sys.executable,
             'pdp_threshold_analyzer.py',
-            '--pdp_csv_dir', args.pdp_csv_dir,
+            '--input_dir', args.pdp_csv_dir,
             '--output_dir', threshold_output_dir,
             '--threshold_sensitivity', str(args.threshold_sensitivity)
         ]
