@@ -29,6 +29,11 @@ def main():
     parser_pdp_threshold.add_argument('--output_dir', help='Directory to save threshold analysis results. Defaults to a timestamped subdirectory within pdp_csv_dir.')
     parser_pdp_threshold.add_argument('--threshold_sensitivity', type=float, default=0.01, help='Sensitivity for threshold detection (e.g., minimum absolute slope change to consider).')
 
+    # --- Feature Ranking Command ---
+    parser_rank_features = subparsers.add_parser('rank_features', help='Generate a ranking table for features based on PDP threshold analysis.')
+    parser_rank_features.add_argument('--base_analysis_dir', required=True, help='Path to the base analysis results directory (e.g., analysis_results_YYYYMMDD_HHMMSS/model_model3/).')
+    parser_rank_features.add_argument('--output_csv', help='Path to save the generated feature ranking CSV table. Defaults to a timestamped file in the threshold_results directory.')
+
     args = parser.parse_args()
 
     if args.command == 'import':
@@ -131,6 +136,38 @@ def main():
             return
         
         print("\nPDP threshold analysis finished successfully.")
+
+    elif args.command == 'rank_features':
+        print(f"--- Generating Feature Ranking Table ---")
+
+        # Determine output CSV path
+        if args.output_csv:
+            ranking_output_csv = args.output_csv
+        else:
+            # Default to saving in the threshold_results directory, with a timestamp
+            ranking_output_dir = os.path.join(args.base_analysis_dir, 'model_model3', 'threshold_results')
+            os.makedirs(ranking_output_dir, exist_ok=True)
+            timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+            ranking_output_csv = os.path.join(ranking_output_dir, f"feature_ranking_{timestamp}.csv")
+        
+        ranker_cmd = [
+            sys.executable,
+            'feature_ranker.py',
+            '--base_analysis_dir', args.base_analysis_dir,
+            '--output_csv', ranking_output_csv
+        ]
+
+        ranker_result = subprocess.run(ranker_cmd, capture_output=True, text=True, encoding='utf-8')
+
+        print(ranker_result.stdout)
+        if ranker_result.stderr:
+            print(ranker_result.stderr, file=sys.stderr)
+
+        if ranker_result.returncode != 0:
+            print("\nFeature ranking failed.")
+            return
+        
+        print("\nFeature ranking finished successfully.")
 
 if __name__ == '__main__':
     main()

@@ -51,6 +51,9 @@ class App(tk.Tk):
         self.pdp_threshold_button = tk.Button(button_frame, text="3. Run PDP Threshold Analysis", command=self.run_pdp_threshold_analysis, width=30, height=2)
         self.pdp_threshold_button.pack(side='left', padx=10)
 
+        self.rank_features_button = tk.Button(button_frame, text="4. Generate Feature Ranking", command=self.run_feature_ranking, width=30, height=2)
+        self.rank_features_button.pack(side='left', padx=10)
+
         # Frame for output
         output_frame = tk.Frame(self, padx=10, pady=10)
         output_frame.pack(fill='both', expand=True)
@@ -113,6 +116,31 @@ class App(tk.Tk):
         ]
         self.run_command(cmd)
 
+    def run_feature_ranking(self):
+        # Find the latest analysis results directory
+        list_of_dirs = glob.glob('analysis_results_*/')
+        if not list_of_dirs:
+            self.log_message("Error: No analysis results directories found. Please run 'Run Analysis' first.\n")
+            return
+        latest_analysis_dir = max(list_of_dirs, key=os.path.getmtime)
+
+        # Find the latest pdp_threshold_summary.csv
+        threshold_results_dir = os.path.join(latest_analysis_dir, 'model_model3', 'threshold_results')
+        input_csv_path = os.path.join(threshold_results_dir, 'pdp_threshold_summary.csv')
+        
+        if not os.path.exists(input_csv_path):
+            self.log_message(f"Error: PDP threshold summary CSV not found: {input_csv_path}. Please run 'Run PDP Threshold Analysis' first.\n")
+            return
+
+        # Output CSV will be in the same directory as input_csv by default
+        # The cli.py command will handle timestamping if output_csv is not provided
+        cmd = [
+            sys.executable,
+            'cli.py', 'rank_features',
+            '--base_analysis_dir', latest_analysis_dir
+        ]
+        self.run_command(cmd)
+
     def run_command(self, cmd):
         # Simplified check, assuming db_path is always set by default value
         if not self.db_path.get(): 
@@ -126,6 +154,7 @@ class App(tk.Tk):
         self.import_button.config(state='disabled')
         self.analyze_button.config(state='disabled')
         self.pdp_threshold_button.config(state='disabled')
+        self.rank_features_button.config(state='disabled')
 
         # Run the command in a separate thread to keep the GUI responsive
         thread = threading.Thread(target=self._execute_subprocess, args=(cmd,))
@@ -144,6 +173,11 @@ class App(tk.Tk):
             
             process.stdout.close()
             process.wait()
+            
+            # If pdp_threshold_analyze was successful, automatically run feature ranking
+            if "pdp_threshold_analyze" in cmd and process.returncode == 0:
+                self.after(0, self.run_feature_ranking) # Schedule on main thread
+            
         except Exception as e:
             self.log_message(f"\nError executing command: {e}\n")
         finally:
@@ -162,6 +196,7 @@ class App(tk.Tk):
         self.import_button.config(state='normal')
         self.analyze_button.config(state='normal')
         self.pdp_threshold_button.config(state='normal')
+        self.rank_features_button.config(state='normal')
 
 if __name__ == "__main__":
     app = App()
