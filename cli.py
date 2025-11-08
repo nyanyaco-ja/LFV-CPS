@@ -23,6 +23,12 @@ def main():
     parser_analyze.add_argument('--output_dir', help='Base directory for output files (will be timestamped).')
     parser_analyze.add_argument('--refine_p_threshold', type=float, default=0.05, help='P-value threshold for selecting significant factors in refined models.')
 
+    # --- PDP Threshold Analyze Command ---
+    parser_pdp_threshold = subparsers.add_parser('pdp_threshold_analyze', help='Analyze PDP CSVs for significant thresholds.')
+    parser_pdp_threshold.add_argument('--pdp_csv_dir', required=True, help='Directory containing PDP CSV files (e.g., analysis_results_YYYYMMDD_HHMMSS/model_model3/pdp_plots/).')
+    parser_pdp_threshold.add_argument('--output_dir', help='Directory to save threshold analysis results. Defaults to a timestamped subdirectory within pdp_csv_dir.')
+    parser_pdp_threshold.add_argument('--threshold_sensitivity', type=float, default=0.01, help='Sensitivity for threshold detection (e.g., minimum absolute slope change to consider).')
+
     args = parser.parse_args()
 
     if args.command == 'import':
@@ -92,6 +98,39 @@ def main():
             return
             
         print("\nAnalysis pipeline finished successfully.")
+
+    elif args.command == 'pdp_threshold_analyze':
+        print(f"--- Running PDP Threshold Analysis ---")
+        
+        # Determine output directory
+        if args.output_dir:
+            threshold_output_dir = args.output_dir
+        else:
+            timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+            threshold_output_dir = os.path.join(args.pdp_csv_dir, f"threshold_analysis_{timestamp}")
+        
+        os.makedirs(threshold_output_dir, exist_ok=True)
+        print(f"Threshold analysis results will be saved in: {threshold_output_dir}/")
+
+        threshold_analyzer_cmd = [
+            sys.executable,
+            'pdp_threshold_analyzer.py',
+            '--pdp_csv_dir', args.pdp_csv_dir,
+            '--output_dir', threshold_output_dir,
+            '--threshold_sensitivity', str(args.threshold_sensitivity)
+        ]
+
+        threshold_analyzer_result = subprocess.run(threshold_analyzer_cmd, capture_output=True, text=True, encoding='utf-8')
+
+        print(threshold_analyzer_result.stdout)
+        if threshold_analyzer_result.stderr:
+            print(threshold_analyzer_result.stderr, file=sys.stderr)
+
+        if threshold_analyzer_result.returncode != 0:
+            print("\nPDP threshold analysis failed.")
+            return
+        
+        print("\nPDP threshold analysis finished successfully.")
 
 if __name__ == '__main__':
     main()
