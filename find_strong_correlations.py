@@ -49,9 +49,11 @@ def find_and_print_correlations(csv_path, strong_threshold=0.7, moderate_range=(
     for col1 in columns:
         for col2 in columns:
             if col1 != col2 and tuple(sorted((col1, col2))) not in processed_pairs:
-                count += 1
-                if count % 100 == 0: # Print progress every 100 unique pairs
-                    print(f"DEBUG: Processing unique pair {count}/{total_pairs_to_check}...")
+                # Exclude definitionally obvious pairs
+                excluded_pair = tuple(sorted(('low_quality_block_count', 'low_quality_block_ratio')))
+                if tuple(sorted((col1, col2))) == excluded_pair:
+                    processed_pairs.add(tuple(sorted((col1, col2)))) # Mark as processed to avoid re-checking
+                    continue # Skip this pair
 
                 correlation = corr_matrix.loc[col1, col2]
                 abs_correlation = abs(correlation)

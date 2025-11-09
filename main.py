@@ -11,54 +11,60 @@ class App(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title("LFV-CPS: AI Forgery Proof System")
-        self.geometry("800x800") # Adjusted geometry for new fields
+        self.geometry("800x800")
 
         # --- Variables ---
         self.local_dir = tk.StringVar()
         self.global_csv = tk.StringVar()
         self.db_path = tk.StringVar(value=os.path.join(os.getcwd(), 'lfv_analysis.db'))
-        self.p_value_threshold = tk.DoubleVar(value=0.05) # Default p-value threshold
-        self.ranking_csv_path = tk.StringVar() # New variable for ranking CSV
-        self.feature_data_path = tk.StringVar() # New variable for feature data CSV
-        self.integrated_csv = tk.StringVar() # NEW: For visualization input
+        self.p_value_threshold = tk.DoubleVar(value=0.05)
+        self.ranking_csv_path = tk.StringVar()
+        self.feature_data_path = tk.StringVar()
+        self.integrated_csv = tk.StringVar()
+        # NEW: Threshold variables
+        self.strong_corr_threshold = tk.DoubleVar(value=0.7)
+        self.moderate_corr_lower = tk.DoubleVar(value=0.4)
+        self.moderate_corr_upper = tk.DoubleVar(value=0.7)
 
         # --- Widgets ---
-        # Frame for inputs
         input_frame = tk.Frame(self, padx=10, pady=10)
         input_frame.pack(fill='x', side='top')
 
-        # Local Dir
+        # ... (existing input fields up to row 5)
         tk.Label(input_frame, text="Local CSV Root Dir:").grid(row=0, column=0, sticky='w', padx=5, pady=2)
         tk.Entry(input_frame, textvariable=self.local_dir, width=80).grid(row=0, column=1, sticky='ew')
         tk.Button(input_frame, text="Browse...", command=self.browse_local_dir).grid(row=0, column=2, padx=5)
-
-        # Global CSV
         tk.Label(input_frame, text="Global CSV Path:").grid(row=1, column=0, sticky='w', padx=5, pady=2)
         tk.Entry(input_frame, textvariable=self.global_csv, width=80).grid(row=1, column=1, sticky='ew')
         tk.Button(input_frame, text="Browse...", command=self.browse_global_csv).grid(row=1, column=2, padx=5)
-
-        # DB Path
         tk.Label(input_frame, text="Database Path:").grid(row=2, column=0, sticky='w', padx=5, pady=2)
         tk.Entry(input_frame, textvariable=self.db_path, width=80).grid(row=2, column=1, sticky='ew')
-
-        # P-value Threshold for Ranking
         tk.Label(input_frame, text="P-value Threshold (for Ranking):").grid(row=3, column=0, sticky='w', padx=5, pady=2)
         tk.Entry(input_frame, textvariable=self.p_value_threshold, width=10).grid(row=3, column=1, sticky='w')
-
-        # Ranking CSV Path for Anomaly Detection
         tk.Label(input_frame, text="Ranking CSV for Anomaly:").grid(row=4, column=0, sticky='w', padx=5, pady=2)
         tk.Entry(input_frame, textvariable=self.ranking_csv_path, width=80).grid(row=4, column=1, sticky='ew')
         tk.Button(input_frame, text="Browse...", command=self.browse_ranking_csv).grid(row=4, column=2, padx=5)
-
-        # Feature Data CSV Path for Anomaly Detection
         tk.Label(input_frame, text="Feature Data for Anomaly:").grid(row=5, column=0, sticky='w', padx=5, pady=2)
         tk.Entry(input_frame, textvariable=self.feature_data_path, width=80).grid(row=5, column=1, sticky='ew')
         tk.Button(input_frame, text="Browse...", command=self.browse_feature_data_csv).grid(row=5, column=2, padx=5)
 
-        # NEW: Integrated CSV for Visualization
+        # Integrated CSV for Visualization
         tk.Label(input_frame, text="Integrated CSV for Viz:").grid(row=6, column=0, sticky='w', padx=5, pady=2)
         tk.Entry(input_frame, textvariable=self.integrated_csv, width=80).grid(row=6, column=1, sticky='ew')
         tk.Button(input_frame, text="Browse...", command=self.browse_integrated_csv).grid(row=6, column=2, padx=5)
+
+        # NEW: Correlation Thresholds for Visualization
+        tk.Label(input_frame, text="Correlation Thresholds:").grid(row=7, column=0, sticky='w', padx=5, pady=2)
+        viz_threshold_frame = tk.Frame(input_frame)
+        viz_threshold_frame.grid(row=7, column=1, columnspan=2, sticky='w')
+        
+        tk.Label(viz_threshold_frame, text="Strong plots: |r| >=").pack(side='left')
+        tk.Entry(viz_threshold_frame, textvariable=self.strong_corr_threshold, width=5).pack(side='left', padx=(0, 10))
+        
+        tk.Label(viz_threshold_frame, text="Moderate plots:").pack(side='left')
+        tk.Entry(viz_threshold_frame, textvariable=self.moderate_corr_lower, width=5).pack(side='left')
+        tk.Label(viz_threshold_frame, text="<= |r| <").pack(side='left')
+        tk.Entry(viz_threshold_frame, textvariable=self.moderate_corr_upper, width=5).pack(side='left')
 
         input_frame.grid_columnconfigure(1, weight=1)
 
@@ -68,29 +74,22 @@ class App(tk.Tk):
 
         self.import_button = tk.Button(button_frame, text="1. Run Data Import", command=self.run_import, width=15, height=2)
         self.import_button.pack(side='left', padx=5)
-
         self.analyze_button = tk.Button(button_frame, text="2. Run Analysis", command=self.run_analysis, width=15, height=2)
         self.analyze_button.pack(side='left', padx=5)
-
         self.pdp_threshold_button = tk.Button(button_frame, text="3. Run PDP Threshold Analysis", command=self.run_pdp_threshold_analysis, width=22, height=2)
         self.pdp_threshold_button.pack(side='left', padx=5)
-
         self.anomaly_button = tk.Button(button_frame, text="4. Run Anomaly Detection", command=self.run_anomaly_detection, width=22, height=2)
         self.anomaly_button.pack(side='left', padx=5)
-
         self.spatial_analysis_button = tk.Button(button_frame, text="5. Run Spatial Analysis", command=self.run_spatial_analysis, width=20, height=2)
         self.spatial_analysis_button.pack(side='left', padx=5)
-
         self.visualize_button = tk.Button(button_frame, text="6. Visualize Spatial Insights", command=self.run_visualize_insights, width=25, height=2)
         self.visualize_button.pack(side='left', padx=5)
-
         self.find_corr_button = tk.Button(button_frame, text="8. Find Correlations (Debug)", command=self.run_find_correlations, width=25, height=2, bg="orange")
         self.find_corr_button.pack(side='left', padx=5)
 
         # Frame for output
         output_frame = tk.Frame(self, padx=10, pady=10)
         output_frame.pack(fill='both', expand=True)
-
         self.output_text = scrolledtext.ScrolledText(output_frame, wrap=tk.WORD, state='disabled')
         self.output_text.pack(fill='both', expand=True)
 
@@ -120,47 +119,26 @@ class App(tk.Tk):
             self.integrated_csv.set(path)
 
     def run_import(self):
-        cmd = [
-            sys.executable, # Use the current python interpreter
-            'cli.py', 'import',
-            '--local_root_dir', self.local_dir.get(),
-            '--global_csv_path', self.global_csv.get(),
-            '--db_path', self.db_path.get()
-        ]
+        cmd = [sys.executable, 'cli.py', 'import', '--local_root_dir', self.local_dir.get(), '--global_csv_path', self.global_csv.get(), '--db_path', self.db_path.get()]
         self.run_command(cmd)
 
     def run_analysis(self):
-        cmd = [
-            sys.executable,
-            'cli.py', 'analyze',
-            '--db_path', self.db_path.get(),
-            '--output_csv', 'LFV_Proof_Summary.csv'
-        ]
+        cmd = [sys.executable, 'cli.py', 'analyze', '--db_path', self.db_path.get(), '--output_csv', 'LFV_Proof_Summary.csv']
         self.run_command(cmd)
 
     def run_pdp_threshold_analysis(self):
-        # Find the latest analysis results directory
         list_of_dirs = glob.glob('analysis_results_*/')
         if not list_of_dirs:
             self.log_message("Error: No analysis results directories found. Please run 'Run Analysis' first.\n")
             return
         latest_analysis_dir = max(list_of_dirs, key=os.path.getmtime)
-        
-        # Assuming 'model_model3' is the relevant model output directory
         pdp_csv_dir = os.path.join(latest_analysis_dir, 'model_model3', 'pdp_plots')
         if not os.path.exists(pdp_csv_dir):
             self.log_message(f"Error: PDP CSV directory not found: {pdp_csv_dir}. Please ensure analysis ran successfully.\n")
             return
-
         threshold_output_dir = os.path.join(latest_analysis_dir, 'model_model3', 'threshold_results')
         os.makedirs(threshold_output_dir, exist_ok=True)
-
-        cmd = [
-            sys.executable,
-            'cli.py', 'pdp_threshold_analyze',
-            '--pdp_csv_dir', pdp_csv_dir,
-            '--output_dir', threshold_output_dir
-        ]
+        cmd = [sys.executable, 'cli.py', 'pdp_threshold_analyze', '--pdp_csv_dir', pdp_csv_dir, '--output_dir', threshold_output_dir]
         self.run_command(cmd)
 
     def run_feature_ranking(self):
@@ -169,66 +147,40 @@ class App(tk.Tk):
             self.log_message("Error: No analysis results directories found. Please run 'Run Analysis' first.\n")
             return
         latest_analysis_dir = max(list_of_dirs, key=os.path.getmtime)
-
-        cmd = [
-            sys.executable,
-            'cli.py', 'rank_features',
-            '--base_analysis_dir', latest_analysis_dir
-        ]
+        cmd = [sys.executable, 'cli.py', 'rank_features', '--base_analysis_dir', latest_analysis_dir]
         try:
             p_val = self.p_value_threshold.get()
             if p_val is not None and p_val >= 0 and p_val <= 1:
                 cmd.extend(['--p_value_threshold', str(p_val)])
         except tk.TclError:
             self.log_message("Warning: Invalid p-value threshold. Using default (no filtering).\n")
-            
         self.run_command(cmd)
 
     def run_anomaly_detection(self):
         ranking_csv = self.ranking_csv_path.get()
         feature_data_csv = self.feature_data_path.get()
-
-        if not ranking_csv:
-            self.log_message("Error: Please select a Feature Ranking CSV for anomaly detection.\n")
+        if not ranking_csv or not feature_data_csv:
+            self.log_message("Error: Please select both Feature Ranking and Feature Data CSVs.\n")
             return
-        if not feature_data_csv:
-            self.log_message("Error: Please select a Feature Data CSV for anomaly detection.\n")
-            return
-        
         list_of_dirs = glob.glob('analysis_results_*/')
         if not list_of_dirs:
-            self.log_message("Error: No analysis results directories found. Please run 'Run Analysis' first.\n")
+            self.log_message("Error: No analysis results directories found.\n")
             return
         latest_analysis_dir = max(list_of_dirs, key=os.path.getmtime)
-
         anomaly_output_dir = os.path.join(latest_analysis_dir, 'anomaly_results')
         os.makedirs(anomaly_output_dir, exist_ok=True)
-
         timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
         output_csv_name = os.path.join(anomaly_output_dir, f"anomaly_results_{timestamp}.csv")
-
-        cmd = [
-            sys.executable,
-            'cli.py', 'detect_anomalies',
-            '--ranking_csv_path', ranking_csv,
-            '--feature_data_path', feature_data_csv,
-            '--output_csv', output_csv_name
-        ]
+        cmd = [sys.executable, 'cli.py', 'detect_anomalies', '--ranking_csv_path', ranking_csv, '--feature_data_path', feature_data_csv, '--output_csv', output_csv_name]
         self.run_command(cmd)
 
     def run_spatial_analysis(self):
         list_of_dirs = glob.glob('analysis_results_*/')
         if not list_of_dirs:
-            self.log_message("Error: No analysis results directories found. Please run 'Run Analysis' first.\n")
+            self.log_message("Error: No analysis results directories found.\n")
             return
         latest_analysis_dir = max(list_of_dirs, key=os.path.getmtime)
-
-        cmd = [
-            sys.executable,
-            'cli.py', 'spatial-analysis',
-            '--db_path', self.db_path.get(),
-            '--output_dir', latest_analysis_dir
-        ]
+        cmd = [sys.executable, 'cli.py', 'spatial-analysis', '--db_path', self.db_path.get(), '--output_dir', latest_analysis_dir]
         self.run_command(cmd, analysis_dir=latest_analysis_dir)
 
     def run_visualize_insights(self):
@@ -236,14 +188,21 @@ class App(tk.Tk):
         if not integrated_csv:
             self.log_message("Error: Please select an 'Integrated CSV for Viz' first.\n")
             return
-
         output_dir = os.path.join(os.path.dirname(integrated_csv), 'spatial_insight_plots')
-        
+        try:
+            strong_thresh = self.strong_corr_threshold.get()
+            mod_lower = self.moderate_corr_lower.get()
+            mod_upper = self.moderate_corr_upper.get()
+        except tk.TclError:
+            self.log_message("Error: Invalid threshold value. Please enter a valid number.\n")
+            return
         cmd = [
-            sys.executable,
-            'visualize_spatial_insights.py',
+            sys.executable, 'visualize_spatial_insights.py',
             '--integrated_csv', integrated_csv,
-            '--output_dir', output_dir
+            '--output_dir', output_dir,
+            '--strong_threshold', str(strong_thresh),
+            '--moderate_lower', str(mod_lower),
+            '--moderate_upper', str(mod_upper)
         ]
         self.run_command(cmd)
 
@@ -252,26 +211,13 @@ class App(tk.Tk):
         if not integrated_csv:
             self.log_message("Error: Please select an 'Integrated CSV for Viz' first.\n")
             return
-        
-        # Use the python from the venv if it exists, otherwise use sys.executable
         venv_python_executable = os.path.join(os.path.dirname(sys.executable), '..', 'python.exe')
         if not os.path.exists(venv_python_executable):
-             venv_python_executable = sys.executable # fallback
-
-        cmd = [
-            venv_python_executable,
-            'find_strong_correlations.py',
-            '--integrated_csv', integrated_csv
-        ]
+             venv_python_executable = sys.executable
+        cmd = [venv_python_executable, 'find_strong_correlations.py', '--integrated_csv', integrated_csv]
         self.run_command(cmd)
 
     def run_command(self, cmd, analysis_dir=None):
-        if not self.db_path.get() and 'import' not in cmd and 'spatial-analysis' not in cmd and 'analyze' not in cmd:
-            pass # Allow commands that don't need db_path
-        elif 'import' in cmd and (not self.local_dir.get() or not self.global_csv.get()):
-            self.log_message("Error: Please provide Local CSV Root Dir and Global CSV Path for import.\n")
-            return
-
         self.log_message(f"Running command: {' '.join(cmd)}\n")
         self.import_button.config(state='disabled')
         self.analyze_button.config(state='disabled')
@@ -280,7 +226,6 @@ class App(tk.Tk):
         self.spatial_analysis_button.config(state='disabled')
         self.visualize_button.config(state='disabled')
         self.find_corr_button.config(state='disabled')
-
         thread = threading.Thread(target=self._execute_subprocess, args=(cmd, analysis_dir))
         thread.start()
 
@@ -288,22 +233,14 @@ class App(tk.Tk):
         try:
             env = os.environ.copy()
             env['PYTHONIOENCODING'] = 'utf-8'
-
-            # For Windows, use CREATE_NO_WINDOW to prevent console pop-up
-            creation_flags = 0
-            if sys.platform == "win32":
-                creation_flags = subprocess.CREATE_NO_WINDOW
-
+            creation_flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
             process = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding='utf-8', creationflags=creation_flags, env=env)
-            
             output_lines = []
             for line in iter(process.stdout.readline, ''):
                 self.log_message(line)
                 output_lines.append(line)
-            
             process.stdout.close()
             process.wait()
-            
             if "analyze" in cmd and process.returncode == 0:
                 for line in output_lines:
                     if "Successfully extracted and saved global features for anomaly detection to" in line:
@@ -311,10 +248,8 @@ class App(tk.Tk):
                         self.after(0, lambda: self.feature_data_path.set(path))
                         self.log_message(f"Automatically set Feature Data for Anomaly: {path}\n")
                         break
-
             if "pdp_threshold_analyze" in cmd and process.returncode == 0:
                 self.after(0, self.run_feature_ranking)
-            
             if "rank_features" in cmd and process.returncode == 0:
                 for line in output_lines:
                     if "Feature ranking table saved to" in line:
@@ -322,24 +257,17 @@ class App(tk.Tk):
                         self.after(0, lambda: self.ranking_csv_path.set(path))
                         self.log_message(f"Automatically set Ranking CSV for Anomaly: {path}\n")
                         break
-            
             if "spatial-analysis" in cmd and process.returncode == 0 and analysis_dir:
                 insights_md_path = os.path.join(analysis_dir, 'spatial_analysis_insights.md')
                 integrated_csv_path = os.path.join(analysis_dir, 'integrated_analysis_results.csv')
-                
-                self.log_message(f"\nSpatial Analysis Results:")
-                self.log_message(f"  Insights: {insights_md_path}")
-                self.log_message(f"  Integrated Data: {integrated_csv_path}")
-                
+                self.log_message(f"\nSpatial Analysis Results:\n  Insights: {insights_md_path}\n  Integrated Data: {integrated_csv_path}")
                 self.after(0, lambda: self.integrated_csv.set(integrated_csv_path))
                 self.log_message(f"Automatically set Integrated CSV for Viz: {integrated_csv_path}\n")
-
                 if os.path.exists(insights_md_path):
                     with open(insights_md_path, 'r', encoding='utf-8') as f:
                         self.log_message(f"\n--- Spatial Analysis Insights ---\n{f.read()}\n---------------------------------\n")
                 else:
                     self.log_message("\nWarning: Spatial analysis insights Markdown file not found.\n")
-
         except Exception as e:
             self.log_message(f"\nError executing command: {e}\n")
         finally:
@@ -365,4 +293,3 @@ class App(tk.Tk):
 if __name__ == "__main__":
     app = App()
     app.mainloop()
-
