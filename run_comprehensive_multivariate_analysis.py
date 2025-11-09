@@ -49,6 +49,11 @@ def run_comprehensive_multivariate_analysis(base_analysis_dir, db_path, refine_p
     if 'image_id' in df_merged.columns:
         df_merged['image_id'] = df_merged['image_id'].astype(str)
 
+    # Remove 'total_score' column as requested by the user
+    if 'total_score' in df_merged.columns:
+        df_merged = df_merged.drop(columns=['total_score'])
+        print("Removed 'total_score' column from df_merged as requested.")
+
     # Pre-calculate columns for analyses (distance_from_center and region)
     # These should already be in integrated_analysis_results.csv if '5. Run Spatial Analysis' was run.
     # If they are not present, it indicates an issue in the preceding spatial analysis step.
