@@ -605,7 +605,8 @@ def main():
                         regression_results_Z['nonlinear_factors_used'],
                         model_output_dir,
                         model_id,
-                        plot_type="Z_Nonlinear"
+                        plot_type="Z_Nonlinear",
+                        save_html=False # HTML output is now optional
                     )
 
         # Spatial Bias Chi-squared Results

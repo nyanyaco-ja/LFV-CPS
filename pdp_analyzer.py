@@ -29,7 +29,7 @@ class StatsmodelsWrapper:
         preds = self.model.predict(X_pred)
         return np.asarray(preds)
 
-def generate_pdp_plots(model, X_data, feature_names, output_dir, model_id, plot_type="Z_Nonlinear"):
+def generate_pdp_plots(model, X_data, feature_names, output_dir, model_id, plot_type="Z_Nonlinear", save_html=False):
     """Generates and saves Partial Dependence Plots and their data for each given feature."""
     if model is None or X_data.empty or not feature_names:
         print(f"  > Warning: Skipping PDP generation for {model_id} due to insufficient data or model.")
@@ -122,60 +122,61 @@ def generate_pdp_plots(model, X_data, feature_names, output_dir, model_id, plot_
             print(f"  > Saved Matplotlib PNG to {image_path}")
 
             # --- Plotly (HTML) Plotting ---
-            plotly_fig = go.Figure()
+            if save_html: # Conditional saving
+                plotly_fig = go.Figure()
 
-            plotly_fig.add_trace(go.Scatter(
-                x=x_values, y=y_values,
-                mode='lines',
-                name='Partial Dependence',
-                yaxis='y1',
-                line=dict(color='blue'),
-                hovertemplate=f'<b>{feature}</b>: %{{x}}<br><b>Partial Dependence</b>: %{{y:.4f}}<extra></extra>'
-            ))
+                plotly_fig.add_trace(go.Scatter(
+                    x=x_values, y=y_values,
+                    mode='lines',
+                    name='Partial Dependence',
+                    yaxis='y1',
+                    line=dict(color='blue'),
+                    hovertemplate=f'<b>{feature}</b>: %{{x}}<br><b>Partial Dependence</b>: %{{y:.4f}}<extra></extra>'
+                ))
 
-            plotly_fig.add_trace(go.Scatter(
-                x=x_values, y=scaled_slopes,
-                mode='lines',
-                name='Slope',
-                yaxis='y2',
-                line=dict(color='red', dash='dash'),
-                hovertemplate=f'<b>{feature}</b>: %{{x}}<br><b>Slope</b>: %{{y:.4f}}<extra></extra>'
-            ))
+                plotly_fig.add_trace(go.Scatter(
+                    x=x_values, y=scaled_slopes,
+                    mode='lines',
+                    name='Slope',
+                    yaxis='y2',
+                    line=dict(color='red', dash='dash'),
+                    hovertemplate=f'<b>{feature}</b>: %{{x}}<br><b>Slope</b>: %{{y:.4f}}<extra></extra>'
+                ))
 
-            plotly_fig.update_layout(
-                title=dict(
-                    text=title,
-                    y=0.05,
-                    x=0.5,
-                    xanchor='center',
-                    yanchor='bottom'
-                ),
-                xaxis_title=feature,
-                yaxis=dict(
+                plotly_fig.update_layout(
                     title=dict(
-                        text='Partial Dependence',
-                        font=dict(color='blue')
+                        text=title,
+                        y=0.05,
+                        x=0.5,
+                        xanchor='center',
+                        yanchor='bottom'
                     ),
-                    tickfont=dict(color='blue')
-                ),
-                yaxis2=dict(
-                    title=dict(
-                        text=slope_axis_label,
-                        font=dict(color='red')
+                    xaxis_title=feature,
+                    yaxis=dict(
+                        title=dict(
+                            text='Partial Dependence',
+                            font=dict(color='blue')
+                        ),
+                        tickfont=dict(color='blue')
                     ),
-                    tickfont=dict(color='red'),
-                    overlaying='y',
-                    side='right',
-                    tickvals=slope_tick_vals,
-                    ticktext=slope_tick_text
-                ),
-                legend=dict(x=0.01, y=0.99, xanchor='left', yanchor='top'),
-                hovermode='x unified'
-            )
-            
-            html_path = os.path.join(pdp_dir, f"pdp_{model_id}_{plot_type}_{feature}.html")
-            plotly_fig.write_html(html_path)
-            print(f"  > Saved Plotly HTML to {html_path}")
+                    yaxis2=dict(
+                        title=dict(
+                            text=slope_axis_label,
+                            font=dict(color='red')
+                        ),
+                        tickfont=dict(color='red'),
+                        overlaying='y',
+                        side='right',
+                        tickvals=slope_tick_vals,
+                        ticktext=slope_tick_text
+                    ),
+                    legend=dict(x=0.01, y=0.99, xanchor='left', yanchor='top'),
+                    hovermode='x unified'
+                )
+                
+                html_path = os.path.join(pdp_dir, f"pdp_{model_id}_{plot_type}_{feature}.html")
+                plotly_fig.write_html(html_path)
+                print(f"  > Saved Plotly HTML to {html_path}")
 
             # Save data (original, unscaled slopes)
             pdp_data = pd.DataFrame({
