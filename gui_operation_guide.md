@@ -62,3 +62,16 @@ GUIを起動する前に、以下のデータが準備されていることを�
     *   これにより空間分析パイプラインが実行されます。最新の `analysis_results_YYYYMMDD_HHMMSS` ディレクトリ内にタイムスタンプ付きフォルダ (例: `spatial_analysis_results_YYYYMMDD_HHMMSS`) が作成されます。
     *   出力ログに進行状況が表示されます。
     *   正常に完了すると、ログに `spatial_analysis_insights.md` と `integrated_analysis_results.csv` へのパスが表示され、`spatial_analysis_insights.md` の内容がGUIのテキストエリアに直接表示されます。
+
+## ステップ6: 空間的洞察の可視化
+
+このステップでは、空間分析の結果に基づいて、特徴量間の相関関係を視覚化します。P値の計算とCSVへの保存も行われます。
+
+1.  **「6. Visualize Spatial Insights」ボタンをクリック:**
+    *   これにより、`integrated_analysis_results.csv` を使用して、空間メトリックと他の特徴量との間の相関関係が分析・視覚化されます。
+    *   出力ディレクトリ (例: `analysis_results_YYYYMMDD_HHMMSS/spatial_insight_plots/`) に以下のファイルが生成されます。
+        *   **相関プロット**: 強相関および中程度の相関を持つ特徴量ペアごとに散布図が生成されます。各プロットのタイトルには、ピアソン相関係数 (r)、決定係数 (R²)、および**P値 (p)** が表示されます。P値が0.05未満であれば、その相関は統計的に有意であると判断できます。
+        *   **相関ヒートマップ**: 全特徴量間の相関を示す静的なPNG画像とインタラクティブなHTMLファイルが生成されます。
+        *   **`correlation_summary.csv`**: 検出されたすべての相関ペアについて、`feature_1`、`feature_2`、`correlation` (r)、`r_squared` (R²)、`p_value` (p)、および `strength` (相関の強さ: strong/moderate) が一覧で含まれるCSVファイルです。このファイルは、網羅的な多変量分析の次のステップで利用されます。
+    *   出力ログに進行状況が表示されます。
+    *   正常に完了すると、ログに生成されたファイルのパスが表示されます。
