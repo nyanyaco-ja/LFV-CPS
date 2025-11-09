@@ -49,6 +49,10 @@ def run_comprehensive_multivariate_analysis(base_analysis_dir, db_path, refine_p
     if 'image_id' in df_merged.columns:
         df_merged['image_id'] = df_merged['image_id'].astype(str)
 
+    # Ensure 'region' is categorical for statsmodels to handle it correctly
+    if 'region' in df_merged.columns:
+        df_merged['region'] = df_merged['region'].astype('category')
+
     # Remove 'total_score' column as requested by the user
     if 'total_score' in df_merged.columns:
         df_merged = df_merged.drop(columns=['total_score'])
@@ -119,24 +123,30 @@ def run_comprehensive_multivariate_analysis(base_analysis_dir, db_path, refine_p
             print(f"    Output will be saved in: {model_target_output_dir}/")
 
             # Prepare y and X for regression
-            y = df_model_specific[target_feature]
+            y = df_model_specific[target_feature].astype(float) # Ensure target is numeric
             
             # Columns to exclude from X (identifiers, target itself, and other specific columns)
             cols_to_exclude = [
                 'id', 'condition_name', 'model_id', 'image_id', 'processing_type',
-                'X1_row', 'X1_col', 'total_score', # General identifiers/non-features
+                'total_score', # General identifiers/non-features
                 target_feature # The current target variable
             ]
-            # Dynamically add 'Z_Shallow_Pct' or 'distance_from_center' if they are not the target
-            if target_feature != 'Z_Shallow_Pct' and 'Z_Shallow_Pct' in df_model_specific.columns:
-                cols_to_exclude.append('Z_Shallow_Pct')
-            if target_feature != 'distance_from_center' and 'distance_from_center' in df_model_specific.columns:
-                cols_to_exclude.append('distance_from_center')
-            if target_feature != 'region' and 'region' in df_model_specific.columns:
-                cols_to_exclude.append('region')
-
+            
             X_base = df_model_specific.drop(columns=cols_to_exclude, errors='ignore')
+            
+            # Filter X_base to include only numeric or categorical columns
+            # statsmodels can handle categorical columns if they are of dtype 'category'
+            X_base = X_base.select_dtypes(include=[np.number, 'category'])
+            
+            # If 'region' is in X_base and is categorical, statsmodels will handle it.
+            # If it's numeric, it will be included by np.number.
+            
             X_base = sm.add_constant(X_base) # Add constant for regression
+
+            print(f"DEBUG: dtypes of y for {target_feature}:")
+            print(y.dtypes)
+            print(f"DEBUG: dtypes of X_base for {target_feature}:")
+            print(X_base.dtypes)
 
             # --- Run Linear Regression ---
             print(f"    Running Linear Regression for {target_feature}...")

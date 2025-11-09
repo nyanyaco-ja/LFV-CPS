@@ -61,7 +61,7 @@ def _run_regression(y, X, model_name="Linear"):
     """Helper function to run OLS regression and return formatted results."""
     if X.empty or y.empty:
         print(f"  > Warning: Data for {model_name} regression is empty.")
-        return None, None, None
+        return None, None, None, None # Consistently return 4 Nones
 
     # Drop columns with all NaN values from X before regression
     X = X.dropna(axis=1, how='all')
@@ -69,19 +69,34 @@ def _run_regression(y, X, model_name="Linear"):
     combined = pd.concat([y, X], axis=1).dropna()
     if combined.empty:
         print(f"  > Warning: Data for {model_name} regression is empty after dropping NaNs.")
-        return None, None, None
-    y = combined.iloc[:, 0]
+        return None, None, None, None # Consistently return 4 Nones
+
+    y = combined.iloc[:, 0].astype(float) # Ensure y is float before regression
     X = combined.iloc[:, 1:]
 
-    if X.shape[1] == 0: # No independent variables left
-        print(f"  > Warning: No independent variables left for {model_name} regression after dropping NaNs.")
-        return None, None, None
+    y = y.astype(float) # Ensure y is float before regression
+
+    # Convert categorical columns in X to dummy variables (one-hot encode)
+    # statsmodels.OLS expects numerical data.
+    # pd.get_dummies will convert 'category' dtype columns into numerical columns.
+    X = pd.get_dummies(X, drop_first=True) # drop_first=True to avoid multicollinearity
+
+    if X.shape[1] == 0: # No independent variables left after get_dummies
+        print(f"  > Warning: No independent variables left for {model_name} regression after one-hot encoding.")
+        return None, None, None, None
+
+    print(f"DEBUG (in _run_regression): Final dtypes of y for {model_name}:")
+    print(y.dtypes)
+    print(f"DEBUG (in _run_regression): Final dtypes of X for {model_name}:")
+    print(X.dtypes)
+    print(f"DEBUG (in _run_regression): NaNs in y for {model_name}: {y.isnull().any()}")
+    print(f"DEBUG (in _run_regression): NaNs in X for {model_name}: {X.isnull().any().any()}")
 
     try:
         model = sm.OLS(y, X).fit()
     except Exception as e:
         print(f"  > Error running {model_name} regression: {e}")
-        return None, None, None
+        return None, None, None, None # Consistently return 4 Nones
 
     summary_df = model.summary2().tables[1]
     # model_stats_df = model.summary2().tables[0] # Not directly used here, but model object has r_squared

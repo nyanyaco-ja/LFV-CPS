@@ -179,9 +179,22 @@ def main():
     print(f"Plots will be saved to: {args.output_dir}")
 
     # Prepare data and correlation matrix once
-    df_numeric = df.select_dtypes(include=np.number)
-    cols_to_drop = ['image_id', 'total_score']
-    df_numeric = df_numeric.drop(columns=[col for col in cols_to_drop if col in df_numeric.columns], errors='ignore')
+    # Drop columns that are identifiers or not intended to be features in regression
+    cols_to_drop_from_df = [
+        'id', 'condition_name', 'model_id', 'image_id', 'processing_type',
+        'X1_row', 'X1_col', 'total_score'
+    ]
+    
+    # Drop columns from the original DataFrame first, then select numeric types
+    df_processed = df.drop(columns=[col for col in cols_to_drop_from_df if col in df.columns], errors='ignore')
+    df_numeric = df_processed.select_dtypes(include=np.number)
+    
+    # Ensure 'region' is treated as a categorical variable if it's present and numeric
+    # For correlation, we might want to keep it if it's numeric, but for consistency with regression
+    # where it might be handled differently or excluded, it's better to align.
+    # However, for correlation, if it's numeric, it's fine to keep it.
+    # The main goal here is to remove identifiers that should never be features.
+    
     corr_matrix = df_numeric.corr()
 
     all_correlations = [] # List to collect all correlation data
