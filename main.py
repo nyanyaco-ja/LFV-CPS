@@ -11,7 +11,7 @@ class App(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title("LFV-CPS: AI Forgery Proof System")
-        self.geometry("800x750") # Adjusted geometry for new fields
+        self.geometry("800x800") # Adjusted geometry for new fields
 
         # --- Variables ---
         self.local_dir = tk.StringVar()
@@ -20,6 +20,7 @@ class App(tk.Tk):
         self.p_value_threshold = tk.DoubleVar(value=0.05) # Default p-value threshold
         self.ranking_csv_path = tk.StringVar() # New variable for ranking CSV
         self.feature_data_path = tk.StringVar() # New variable for feature data CSV
+        self.integrated_csv = tk.StringVar() # NEW: For visualization input
 
         # --- Widgets ---
         # Frame for inputs
@@ -54,6 +55,10 @@ class App(tk.Tk):
         tk.Entry(input_frame, textvariable=self.feature_data_path, width=80).grid(row=5, column=1, sticky='ew')
         tk.Button(input_frame, text="Browse...", command=self.browse_feature_data_csv).grid(row=5, column=2, padx=5)
 
+        # NEW: Integrated CSV for Visualization
+        tk.Label(input_frame, text="Integrated CSV for Viz:").grid(row=6, column=0, sticky='w', padx=5, pady=2)
+        tk.Entry(input_frame, textvariable=self.integrated_csv, width=80).grid(row=6, column=1, sticky='ew')
+        tk.Button(input_frame, text="Browse...", command=self.browse_integrated_csv).grid(row=6, column=2, padx=5)
 
         input_frame.grid_columnconfigure(1, weight=1)
 
@@ -61,25 +66,23 @@ class App(tk.Tk):
         button_frame = tk.Frame(self, pady=5)
         button_frame.pack(fill='x', side='top')
 
-        self.import_button = tk.Button(button_frame, text="1. Run Data Import", command=self.run_import, width=20, height=2)
-        self.import_button.pack(side='left', padx=10)
+        self.import_button = tk.Button(button_frame, text="1. Run Data Import", command=self.run_import, width=15, height=2)
+        self.import_button.pack(side='left', padx=5)
 
-        self.analyze_button = tk.Button(button_frame, text="2. Run Analysis", command=self.run_analysis, width=20, height=2)
-        self.analyze_button.pack(side='left', padx=10)
+        self.analyze_button = tk.Button(button_frame, text="2. Run Analysis", command=self.run_analysis, width=15, height=2)
+        self.analyze_button.pack(side='left', padx=5)
 
-        self.pdp_threshold_button = tk.Button(button_frame, text="3. Run PDP Threshold Analysis", command=self.run_pdp_threshold_analysis, width=30, height=2)
-        self.pdp_threshold_button.pack(side='left', padx=10)
+        self.pdp_threshold_button = tk.Button(button_frame, text="3. Run PDP Threshold Analysis", command=self.run_pdp_threshold_analysis, width=22, height=2)
+        self.pdp_threshold_button.pack(side='left', padx=5)
 
-        # New button for Anomaly Detection
-        self.anomaly_button = tk.Button(button_frame, text="4. Run Anomaly Detection", command=self.run_anomaly_detection, width=30, height=2)
-        self.anomaly_button.pack(side='left', padx=10)
+        self.anomaly_button = tk.Button(button_frame, text="4. Run Anomaly Detection", command=self.run_anomaly_detection, width=22, height=2)
+        self.anomaly_button.pack(side='left', padx=5)
 
         self.spatial_analysis_button = tk.Button(button_frame, text="5. Run Spatial Analysis", command=self.run_spatial_analysis, width=20, height=2)
-        self.spatial_analysis_button.pack(side='left', padx=10)
+        self.spatial_analysis_button.pack(side='left', padx=5)
 
-        # The rank_features_button is now redundant as ranking is automated after PDP threshold analysis
-        # self.rank_features_button = tk.Button(button_frame, text="4. Generate Feature Ranking", command=self.run_feature_ranking, width=30, height=2)
-        # self.rank_features_button.pack(side='left', padx=10)
+        self.visualize_button = tk.Button(button_frame, text="6. Visualize Spatial Insights", command=self.run_visualize_insights, width=25, height=2)
+        self.visualize_button.pack(side='left', padx=5)
 
         # Frame for output
         output_frame = tk.Frame(self, padx=10, pady=10)
@@ -107,6 +110,11 @@ class App(tk.Tk):
         path = filedialog.askopenfilename(title="Select Feature Data CSV for Anomaly Detection", filetypes=[("CSV files", "*.csv"), ("All files", "*.*")] )
         if path:
             self.feature_data_path.set(path)
+
+    def browse_integrated_csv(self):
+        path = filedialog.askopenfilename(title="Select Integrated CSV File", filetypes=[("CSV files", "*.csv"), ("All files", "*.*")] )
+        if path:
+            self.integrated_csv.set(path)
 
     def run_import(self):
         cmd = [
@@ -149,26 +157,21 @@ class App(tk.Tk):
             'cli.py', 'pdp_threshold_analyze',
             '--pdp_csv_dir', pdp_csv_dir,
             '--output_dir', threshold_output_dir
-            # --threshold_sensitivity is optional, using default for now
         ]
         self.run_command(cmd)
 
     def run_feature_ranking(self):
-        # Find the latest analysis results directory
         list_of_dirs = glob.glob('analysis_results_*/')
         if not list_of_dirs:
             self.log_message("Error: No analysis results directories found. Please run 'Run Analysis' first.\n")
             return
         latest_analysis_dir = max(list_of_dirs, key=os.path.getmtime)
 
-        # Output CSV will be in the same directory as input_csv by default
-        # The cli.py command will handle timestamping if output_csv is not provided
         cmd = [
             sys.executable,
             'cli.py', 'rank_features',
             '--base_analysis_dir', latest_analysis_dir
         ]
-        # Add p-value threshold if set
         try:
             p_val = self.p_value_threshold.get()
             if p_val is not None and p_val >= 0 and p_val <= 1:
@@ -189,18 +192,15 @@ class App(tk.Tk):
             self.log_message("Error: Please select a Feature Data CSV for anomaly detection.\n")
             return
         
-        # Find the latest analysis results directory
         list_of_dirs = glob.glob('analysis_results_*/')
         if not list_of_dirs:
             self.log_message("Error: No analysis results directories found. Please run 'Run Analysis' first.\n")
             return
         latest_analysis_dir = max(list_of_dirs, key=os.path.getmtime)
 
-        # Create a subdirectory for anomaly results within the latest analysis directory
         anomaly_output_dir = os.path.join(latest_analysis_dir, 'anomaly_results')
         os.makedirs(anomaly_output_dir, exist_ok=True)
 
-        # Generate timestamped output CSV name within the anomaly_output_dir
         timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
         output_csv_name = os.path.join(anomaly_output_dir, f"anomaly_results_{timestamp}.csv")
 
@@ -214,7 +214,6 @@ class App(tk.Tk):
         self.run_command(cmd)
 
     def run_spatial_analysis(self):
-        # Find the latest analysis results directory
         list_of_dirs = glob.glob('analysis_results_*/')
         if not list_of_dirs:
             self.log_message("Error: No analysis results directories found. Please run 'Run Analysis' first.\n")
@@ -225,16 +224,30 @@ class App(tk.Tk):
             sys.executable,
             'cli.py', 'spatial-analysis',
             '--db_path', self.db_path.get(),
-            '--output_dir', latest_analysis_dir # Pass the latest analysis dir to spatial-analysis
+            '--output_dir', latest_analysis_dir
         ]
         self.run_command(cmd, analysis_dir=latest_analysis_dir)
 
-    def run_command(self, cmd, analysis_dir=None):
-        # Simplified check, assuming db_path is always set by default value
-        if not self.db_path.get(): 
-            self.log_message("Error: Database path is not set.\n")
+    def run_visualize_insights(self):
+        integrated_csv = self.integrated_csv.get()
+        if not integrated_csv:
+            self.log_message("Error: Please select an 'Integrated CSV for Viz' first.\n")
             return
-        if "import" in cmd and (not self.local_dir.get() or not self.global_csv.get()):
+
+        output_dir = os.path.join(os.path.dirname(integrated_csv), 'spatial_insight_plots')
+        
+        cmd = [
+            sys.executable,
+            'visualize_spatial_insights.py',
+            '--integrated_csv', integrated_csv,
+            '--output_dir', output_dir
+        ]
+        self.run_command(cmd)
+
+    def run_command(self, cmd, analysis_dir=None):
+        if not self.db_path.get() and 'import' not in cmd and 'spatial-analysis' not in cmd and 'analyze' not in cmd:
+            pass # Allow commands that don't need db_path
+        elif 'import' in cmd and (not self.local_dir.get() or not self.global_csv.get()):
             self.log_message("Error: Please provide Local CSV Root Dir and Global CSV Path for import.\n")
             return
 
@@ -242,17 +255,15 @@ class App(tk.Tk):
         self.import_button.config(state='disabled')
         self.analyze_button.config(state='disabled')
         self.pdp_threshold_button.config(state='disabled')
-        self.anomaly_button.config(state='disabled') # Disable new button
-        self.spatial_analysis_button.config(state='disabled') # Disable spatial analysis button
-        # self.rank_features_button.config(state='disabled') # This button is now redundant
+        self.anomaly_button.config(state='disabled')
+        self.spatial_analysis_button.config(state='disabled')
+        self.visualize_button.config(state='disabled')
 
-        # Run the command in a separate thread to keep the GUI responsive
         thread = threading.Thread(target=self._execute_subprocess, args=(cmd, analysis_dir))
         thread.start()
 
     def _execute_subprocess(self, cmd, analysis_dir=None):
         try:
-            # Force the subprocess to use UTF-8 for its output
             env = os.environ.copy()
             env['PYTHONIOENCODING'] = 'utf-8'
 
@@ -266,9 +277,7 @@ class App(tk.Tk):
             process.stdout.close()
             process.wait()
             
-            # If analyze command was successful, try to set feature_data_path
             if "analyze" in cmd and process.returncode == 0:
-                # Parse output_lines to find the path to global_features_for_anomaly.csv
                 for line in output_lines:
                     if "Successfully extracted and saved global features for anomaly detection to" in line:
                         path = line.split("to ")[-1].strip()
@@ -276,13 +285,10 @@ class App(tk.Tk):
                         self.log_message(f"Automatically set Feature Data for Anomaly: {path}\n")
                         break
 
-            # If pdp_threshold_analyze was successful, automatically run feature ranking
             if "pdp_threshold_analyze" in cmd and process.returncode == 0:
-                self.after(0, self.run_feature_ranking) # Schedule on main thread
+                self.after(0, self.run_feature_ranking)
             
-            # If rank_features command was successful, try to set ranking_csv_path
             if "rank_features" in cmd and process.returncode == 0:
-                # Parse output_lines to find the path to the generated feature ranking CSV
                 for line in output_lines:
                     if "Feature ranking table saved to" in line:
                         path = line.split("to ")[-1].strip()
@@ -290,9 +296,7 @@ class App(tk.Tk):
                         self.log_message(f"Automatically set Ranking CSV for Anomaly: {path}\n")
                         break
             
-            # If spatial-analysis command was successful, log the paths to the output files
             if "spatial-analysis" in cmd and process.returncode == 0 and analysis_dir:
-                # The spatial analysis output files are saved directly into the analysis_dir
                 insights_md_path = os.path.join(analysis_dir, 'spatial_analysis_insights.md')
                 integrated_csv_path = os.path.join(analysis_dir, 'integrated_analysis_results.csv')
                 
@@ -300,7 +304,9 @@ class App(tk.Tk):
                 self.log_message(f"  Insights: {insights_md_path}")
                 self.log_message(f"  Integrated Data: {integrated_csv_path}")
                 
-                # Optionally, read and display the content of the insights MD file
+                self.after(0, lambda: self.integrated_csv.set(integrated_csv_path))
+                self.log_message(f"Automatically set Integrated CSV for Viz: {integrated_csv_path}\n")
+
                 if os.path.exists(insights_md_path):
                     with open(insights_md_path, 'r', encoding='utf-8') as f:
                         self.log_message(f"\n--- Spatial Analysis Insights ---\n{f.read()}\n---------------------------------\n")
@@ -318,16 +324,15 @@ class App(tk.Tk):
             self.output_text.insert(tk.END, message)
             self.output_text.see(tk.END)
             self.output_text.config(state='disabled')
-        # Schedule the GUI update on the main thread
         self.after(0, _log)
 
     def enable_buttons(self):
         self.import_button.config(state='normal')
         self.analyze_button.config(state='normal')
         self.pdp_threshold_button.config(state='normal')
-        self.anomaly_button.config(state='normal') # Enable new button
-        self.spatial_analysis_button.config(state='normal') # Enable spatial analysis button
-        # self.rank_features_button.config(state='normal') # This button is now redundant
+        self.anomaly_button.config(state='normal')
+        self.spatial_analysis_button.config(state='normal')
+        self.visualize_button.config(state='normal')
 
 if __name__ == "__main__":
     app = App()
