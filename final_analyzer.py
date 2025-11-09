@@ -479,6 +479,12 @@ def main():
     # For spatial bias factor analysis (Analysis C)
     df_merged['distance_from_center'] = distances
 
+    # Save the df_merged with calculated spatial features to integrated_analysis_results.csv
+    # This file is used by subsequent analysis steps (e.g., comprehensive multivariate analysis)
+    integrated_analysis_results_path = os.path.join(output_dir, 'integrated_analysis_results.csv')
+    df_merged.to_csv(integrated_analysis_results_path, index=False)
+    print(f"Integrated analysis results (with spatial features) saved to: {integrated_analysis_results_path}")
+
     # --- Run Analyses per Model --- 
     all_summaries = []
     unique_models = df_merged['model_id'].unique()
