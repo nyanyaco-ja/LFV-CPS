@@ -84,6 +84,9 @@ class App(tk.Tk):
         self.visualize_button = tk.Button(button_frame, text="6. Visualize Spatial Insights", command=self.run_visualize_insights, width=25, height=2)
         self.visualize_button.pack(side='left', padx=5)
 
+        self.find_corr_button = tk.Button(button_frame, text="8. Find Correlations (Debug)", command=self.run_find_correlations, width=25, height=2, bg="orange")
+        self.find_corr_button.pack(side='left', padx=5)
+
         # Frame for output
         output_frame = tk.Frame(self, padx=10, pady=10)
         output_frame.pack(fill='both', expand=True)
@@ -244,6 +247,24 @@ class App(tk.Tk):
         ]
         self.run_command(cmd)
 
+    def run_find_correlations(self):
+        integrated_csv = self.integrated_csv.get()
+        if not integrated_csv:
+            self.log_message("Error: Please select an 'Integrated CSV for Viz' first.\n")
+            return
+        
+        # Use the python from the venv if it exists, otherwise use sys.executable
+        venv_python_executable = os.path.join(os.path.dirname(sys.executable), '..', 'python.exe')
+        if not os.path.exists(venv_python_executable):
+             venv_python_executable = sys.executable # fallback
+
+        cmd = [
+            venv_python_executable,
+            'find_strong_correlations.py',
+            '--integrated_csv', integrated_csv
+        ]
+        self.run_command(cmd)
+
     def run_command(self, cmd, analysis_dir=None):
         if not self.db_path.get() and 'import' not in cmd and 'spatial-analysis' not in cmd and 'analyze' not in cmd:
             pass # Allow commands that don't need db_path
@@ -258,6 +279,7 @@ class App(tk.Tk):
         self.anomaly_button.config(state='disabled')
         self.spatial_analysis_button.config(state='disabled')
         self.visualize_button.config(state='disabled')
+        self.find_corr_button.config(state='disabled')
 
         thread = threading.Thread(target=self._execute_subprocess, args=(cmd, analysis_dir))
         thread.start()
@@ -267,7 +289,12 @@ class App(tk.Tk):
             env = os.environ.copy()
             env['PYTHONIOENCODING'] = 'utf-8'
 
-            process = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding='utf-8', creationflags=subprocess.CREATE_NO_WINDOW, env=env)
+            # For Windows, use CREATE_NO_WINDOW to prevent console pop-up
+            creation_flags = 0
+            if sys.platform == "win32":
+                creation_flags = subprocess.CREATE_NO_WINDOW
+
+            process = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding='utf-8', creationflags=creation_flags, env=env)
             
             output_lines = []
             for line in iter(process.stdout.readline, ''):
@@ -333,7 +360,9 @@ class App(tk.Tk):
         self.anomaly_button.config(state='normal')
         self.spatial_analysis_button.config(state='normal')
         self.visualize_button.config(state='normal')
+        self.find_corr_button.config(state='normal')
 
 if __name__ == "__main__":
     app = App()
     app.mainloop()
+
