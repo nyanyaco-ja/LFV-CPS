@@ -5,11 +5,12 @@ import os
 import argparse
 import numpy as np
 import plotly.graph_objects as go
+from scipy.stats import pearsonr # Import pearsonr for p-value calculation
 
-def find_and_plot_correlations(df, corr_matrix, output_dir, category_name, lower_bound, upper_bound):
+def find_and_plot_correlations(df, corr_matrix, output_dir, category_name, lower_bound, upper_bound, all_correlations_list):
     """
     Finds correlation pairs within a given range and generates scatter plots for them
-    in a dedicated subdirectory.
+    in a dedicated subdirectory. Also collects R^2 and p-values.
     """
     print(f"\n--- Processing '{category_name}' category ( |r| >= {lower_bound} and |r| < {upper_bound} ) ---")
     
@@ -34,10 +35,23 @@ def find_and_plot_correlations(df, corr_matrix, output_dir, category_name, lower
             abs_corr = abs(correlation)
             
             if abs_corr >= lower_bound and abs_corr < upper_bound:
+                # Calculate p-value for Pearson correlation
+                # Ensure there are no NaN values in the columns for pearsonr
+                valid_data = df[[col1, col2]].dropna()
+                if len(valid_data) > 2: # pearsonr requires at least 2 data points
+                    _, p_value = pearsonr(valid_data[col1], valid_data[col2])
+                else:
+                    p_value = np.nan # Not enough data to calculate p-value
+                
+                r_squared = correlation**2
+                
                 pairs.append({
-                    'col1': col1,
-                    'col2': col2,
-                    'correlation': correlation
+                    'feature_1': col1,
+                    'feature_2': col2,
+                    'correlation': correlation,
+                    'r_squared': r_squared,
+                    'p_value': p_value,
+                    'strength': category_name # Add strength for CSV summary
                 })
             
             processed_pairs.add(current_pair)
@@ -54,9 +68,11 @@ def find_and_plot_correlations(df, corr_matrix, output_dir, category_name, lower
     os.makedirs(category_dir, exist_ok=True)
 
     for i, pair in enumerate(pairs):
-        col1 = pair['col1']
-        col2 = pair['col2']
+        col1 = pair['feature_1']
+        col2 = pair['feature_2']
         correlation = pair['correlation']
+        r_squared = pair['r_squared']
+        p_value = pair['p_value']
         
         print(f"  - Plotting ({i+1}/{len(pairs)}): {col1} vs. {col2}")
         
@@ -66,8 +82,10 @@ def find_and_plot_correlations(df, corr_matrix, output_dir, category_name, lower
         plt.ylabel(col2)
         plt.grid(True)
         
-        r_squared = correlation**2
-        title = f'{col1} vs. {col2} (r={correlation:.3f}, R²={r_squared:.3f})'
+        # Format p-value for display
+        p_value_str = f'p={p_value:.2g}' if not np.isnan(p_value) else 'p=N/A'
+        
+        title = f'{col1} vs. {col2} (r={correlation:.3f}, R²={r_squared:.3f}, {p_value_str})'
         fig = plt.gcf()
         fig.suptitle(title, y=0.03, va='bottom', ha='center', fontsize=14)
         plt.tight_layout(rect=[0, 0.05, 1, 1])
@@ -76,6 +94,9 @@ def find_and_plot_correlations(df, corr_matrix, output_dir, category_name, lower
         plot_path = os.path.join(category_dir, filename)
         plt.savefig(plot_path, dpi=300)
         plt.close()
+    
+    # Extend the all_correlations_list with the pairs found in this category
+    all_correlations_list.extend(pairs)
 
 def create_correlation_heatmap(corr_matrix, output_dir):
     """
@@ -123,6 +144,21 @@ def create_correlation_heatmap(corr_matrix, output_dir):
     fig.write_html(heatmap_path_html)
     print(f"  - Saved: {heatmap_path_html}")
 
+def save_correlation_summary_csv(all_correlations_list, output_dir):
+    """
+    Saves a summary of all found correlations (R, R^2, p-value) to a CSV file.
+    """
+    if not all_correlations_list:
+        print("No correlations to save to summary CSV.")
+        return
+
+    summary_df = pd.DataFrame(all_correlations_list)
+    summary_df = summary_df.sort_values(by='r_squared', ascending=False).reset_index(drop=True)
+    
+    csv_path = os.path.join(output_dir, 'correlation_summary.csv')
+    summary_df.to_csv(csv_path, index=False)
+    print(f"\nCorrelation summary saved to: {csv_path}")
+
 def main():
     parser = argparse.ArgumentParser(description="Generate dynamic plots for spatial analysis insights based on correlation thresholds.")
     parser.add_argument('--integrated_csv', required=True, help='Path to the integrated_analysis_results.csv file.')
@@ -148,20 +184,27 @@ def main():
     df_numeric = df_numeric.drop(columns=[col for col in cols_to_drop if col in df_numeric.columns], errors='ignore')
     corr_matrix = df_numeric.corr()
 
+    all_correlations = [] # List to collect all correlation data
+
     # Find and plot STRONG correlations
     find_and_plot_correlations(df, corr_matrix, args.output_dir, 
                                category_name="strong", 
                                lower_bound=args.strong_threshold, 
-                               upper_bound=1.1) # Upper bound is > 1 to be inclusive
+                               upper_bound=1.1,
+                               all_correlations_list=all_correlations) # Pass list to collect data
 
     # Find and plot MODERATE correlations
     find_and_plot_correlations(df, corr_matrix, args.output_dir, 
                                category_name="moderate", 
                                lower_bound=args.moderate_lower, 
-                               upper_bound=args.moderate_upper)
+                               upper_bound=args.moderate_upper,
+                               all_correlations_list=all_correlations) # Pass list to collect data
 
     # Generate the overall heatmap
     create_correlation_heatmap(corr_matrix, args.output_dir)
+
+    # Save the summary of all correlations to CSV
+    save_correlation_summary_csv(all_correlations, args.output_dir)
 
     print("\nAll dynamic plots generated successfully.")
 
