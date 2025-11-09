@@ -35,37 +35,33 @@ def run_comprehensive_multivariate_analysis(base_analysis_dir, db_path, refine_p
     print(f"Loaded correlation summary with {len(df_correlations)} entries.")
 
     # 3. Load the full merged dataset (similar to final_analyzer.py)
-    print(f"Connecting to database for global data: {db_path}")
-    conn = get_db_connection(db_path)
-    df_global = pd.read_sql_query("SELECT * FROM global_analysis", conn)
-    df_global['image_id'] = df_global['image_id'].astype(str) # Ensure type consistency
-    conn.close()
-
-    # Assuming local_summary.csv is generated in the base_analysis_dir from step 2
-    # We need to find the actual local_summary.csv that was used to generate the global_analysis data.
-    # For now, let's assume it's in the base_analysis_dir.
-    # A more robust solution might involve storing the path to local_summary.csv in the DB or a config file.
-    local_summary_path = os.path.join(base_analysis_dir, 'local_summary.csv')
-    if not os.path.exists(local_summary_path):
-        print(f"Error: local_summary.csv not found at {local_summary_path}. Cannot merge data.")
+    # Instead of merging local and global data, load integrated_analysis_results.csv directly
+    # as it should contain all necessary features, including derived ones like avg_ssim_peripheral.
+    integrated_analysis_results_path = os.path.join(base_analysis_dir, 'integrated_analysis_results.csv')
+    if not os.path.exists(integrated_analysis_results_path):
+        print(f"Error: integrated_analysis_results.csv not found at {integrated_analysis_results_path}. Please run '5. Run Spatial Analysis' first.")
         return
 
-    print(f"Reading local summary data from: {local_summary_path}")
-    key_dtypes = {
-        'condition_name': str, 'model_id': str, 'image_id': str, 'processing_type': str
-    }
-    df_local_summary = pd.read_csv(local_summary_path, dtype=key_dtypes)
+    print(f"Loading integrated analysis results from: {integrated_analysis_results_path}")
+    df_merged = pd.read_csv(integrated_analysis_results_path)
 
-    print("Merging local and global data...")
-    df_merged = pd.merge(df_local_summary, df_global, on=['condition_name', 'model_id', 'image_id', 'processing_type'])
+    # Ensure 'image_id' is string type for consistency if it's used for merging later or in other contexts
+    if 'image_id' in df_merged.columns:
+        df_merged['image_id'] = df_merged['image_id'].astype(str)
 
     # Pre-calculate columns for analyses (distance_from_center and region)
-    center_x, center_y = IMAGE_WIDTH / 2, IMAGE_HEIGHT / 2
-    distances = np.sqrt((df_merged['X1_col'] - center_x)**2 + (df_merged['X1_row'] - center_y)**2)
-    df_merged['distance_from_center'] = distances
-    max_distance = np.sqrt((IMAGE_HEIGHT / 2)**2 + (IMAGE_WIDTH / 2)**2)
-    bins = [0, max_distance * 0.33, max_distance * 0.66, max_distance]
-    df_merged['region'] = pd.cut(distances, bins=bins, labels=['center', 'middle', 'outer'], include_lowest=True)
+    # These should already be in integrated_analysis_results.csv if '5. Run Spatial Analysis' was run.
+    # Add a check and calculate if missing, though ideally they should be present.
+    if 'distance_from_center' not in df_merged.columns or 'region' not in df_merged.columns:
+        print("Warning: 'distance_from_center' or 'region' not found in integrated_analysis_results.csv. Calculating them now.")
+        center_x, center_y = IMAGE_WIDTH / 2, IMAGE_HEIGHT / 2
+        distances = np.sqrt((df_merged['X1_col'] - center_x)**2 + (df_merged['X1_row'] - center_y)**2)
+        df_merged['distance_from_center'] = distances
+        max_distance = np.sqrt((IMAGE_HEIGHT / 2)**2 + (IMAGE_WIDTH / 2)**2)
+        bins = [0, max_distance * 0.33, max_distance * 0.66, max_distance]
+        df_merged['region'] = pd.cut(distances, bins=bins, labels=['center', 'middle', 'outer'], include_lowest=True)
+
+    print(f"DEBUG: Columns in df_merged after loading integrated_analysis_results.csv: {df_merged.columns.tolist()}")
 
 
     # 4. Identify Objective Variables (target_feature)
@@ -80,8 +76,23 @@ def run_comprehensive_multivariate_analysis(base_analysis_dir, db_path, refine_p
     # The feature_1 is just what it was strongly correlated with in the spatial analysis.
     objective_variables_info = strong_correlations[['feature_1', 'feature_2']].drop_duplicates().to_dict('records')
     
-    print(f"Identified {len(objective_variables_info)} unique strong correlations (R^2 >= 0.5) for comprehensive analysis.")
+    # Filter objective_variables_info to only include target features that are present in df_merged.columns
+    initial_target_features = [ov['feature_2'] for ov in objective_variables_info]
+    available_columns = df_merged.columns.tolist()
+    
+    filtered_objective_variables_info = []
     for ov in objective_variables_info:
+        if ov['feature_2'] in available_columns:
+            filtered_objective_variables_info.append(ov)
+        else:
+            print(f"Warning: Target feature '{ov['feature_2']}' from correlation_summary.csv not found in merged data. Skipping.")
+
+    if not filtered_objective_variables_info:
+        print("No valid target features found in merged data after filtering. Skipping comprehensive analysis.")
+        return
+
+    print(f"Identified {len(filtered_objective_variables_info)} unique strong correlations (R^2 >= 0.5) for comprehensive analysis.")
+    for ov in filtered_objective_variables_info:
         print(f"  - Target: {ov['feature_2']} (correlated with {ov['feature_1']})")
 
     # 5. Iterate and Analyze
@@ -90,10 +101,16 @@ def run_comprehensive_multivariate_analysis(base_analysis_dir, db_path, refine_p
     for model_id in unique_models:
         print(f"\n--- Analyzing Model: {model_id} ---")
         df_model_specific = df_merged[df_merged['model_id'] == model_id].copy()
+        print(f"DEBUG: Columns in df_model_specific for model {model_id}: {df_model_specific.columns.tolist()}")
 
-        for ov in objective_variables_info:
+        for ov in filtered_objective_variables_info:
             target_feature = ov['feature_2']
             print(f"\n  > Analyzing Target Feature: {target_feature} for Model: {model_id}")
+
+            # The check below is now redundant due to filtering above, but kept for safety/clarity
+            if target_feature not in df_model_specific.columns:
+                print(f"ERROR: Target feature '{target_feature}' not found in df_model_specific columns. This should not happen after filtering. Available columns: {df_model_specific.columns.tolist()}")
+                continue # Skip this target feature and move to the next
 
             # Create model-specific and target-specific output directory
             model_target_output_dir = os.path.join(base_analysis_dir, f"model_{model_id}", f"model_{target_feature}")
