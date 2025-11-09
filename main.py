@@ -84,6 +84,8 @@ class App(tk.Tk):
         self.spatial_analysis_button.pack(side='left', padx=5)
         self.visualize_button = tk.Button(button_frame, text="6. Visualize Spatial Insights", command=self.run_visualize_insights, width=25, height=2)
         self.visualize_button.pack(side='left', padx=5)
+        self.comprehensive_analysis_button = tk.Button(button_frame, text="7. Run Comprehensive Multivariate Analysis", command=self.run_comprehensive_multivariate_analysis_gui, width=35, height=2)
+        self.comprehensive_analysis_button.pack(side='left', padx=5)
         self.find_corr_button = tk.Button(button_frame, text="8. Find Correlations (Debug)", command=self.run_find_correlations, width=25, height=2, bg="orange")
         self.find_corr_button.pack(side='left', padx=5)
 
@@ -217,6 +219,20 @@ class App(tk.Tk):
         cmd = [venv_python_executable, 'find_strong_correlations.py', '--integrated_csv', integrated_csv]
         self.run_command(cmd)
 
+    def run_comprehensive_multivariate_analysis_gui(self):
+        list_of_dirs = glob.glob('analysis_results_*/')
+        if not list_of_dirs:
+            self.log_message("Error: No analysis results directories found. Please run 'Run Analysis' first.\n")
+            return
+        latest_analysis_dir = max(list_of_dirs, key=os.path.getmtime)
+        
+        cmd = [
+            sys.executable, 'run_comprehensive_multivariate_analysis.py',
+            '--base_analysis_dir', latest_analysis_dir,
+            '--db_path', self.db_path.get()
+        ]
+        self.run_command(cmd)
+
     def run_command(self, cmd, analysis_dir=None):
         self.log_message(f"Running command: {' '.join(cmd)}\n")
         self.import_button.config(state='disabled')
@@ -288,6 +304,7 @@ class App(tk.Tk):
         self.anomaly_button.config(state='normal')
         self.spatial_analysis_button.config(state='normal')
         self.visualize_button.config(state='normal')
+        self.comprehensive_analysis_button.config(state='normal')
         self.find_corr_button.config(state='normal')
 
 if __name__ == "__main__":
