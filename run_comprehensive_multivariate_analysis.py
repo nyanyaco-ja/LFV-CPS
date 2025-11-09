@@ -51,15 +51,11 @@ def run_comprehensive_multivariate_analysis(base_analysis_dir, db_path, refine_p
 
     # Pre-calculate columns for analyses (distance_from_center and region)
     # These should already be in integrated_analysis_results.csv if '5. Run Spatial Analysis' was run.
-    # Add a check and calculate if missing, though ideally they should be present.
+    # If they are not present, it indicates an issue in the preceding spatial analysis step.
     if 'distance_from_center' not in df_merged.columns or 'region' not in df_merged.columns:
-        print("Warning: 'distance_from_center' or 'region' not found in integrated_analysis_results.csv. Calculating them now.")
-        center_x, center_y = IMAGE_WIDTH / 2, IMAGE_HEIGHT / 2
-        distances = np.sqrt((df_merged['X1_col'] - center_x)**2 + (df_merged['X1_row'] - center_y)**2)
-        df_merged['distance_from_center'] = distances
-        max_distance = np.sqrt((IMAGE_HEIGHT / 2)**2 + (IMAGE_WIDTH / 2)**2)
-        bins = [0, max_distance * 0.33, max_distance * 0.66, max_distance]
-        df_merged['region'] = pd.cut(distances, bins=bins, labels=['center', 'middle', 'outer'], include_lowest=True)
+        print(f"Error: 'distance_from_center' or 'region' not found in {integrated_analysis_results_path}.")
+        print("Please ensure that '5. Run Spatial Analysis' was executed successfully and generated these columns in the integrated_analysis_results.csv.")
+        return
 
     print(f"DEBUG: Columns in df_merged after loading integrated_analysis_results.csv: {df_merged.columns.tolist()}")
 
