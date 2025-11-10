@@ -89,6 +89,9 @@ class App(tk.Tk):
         self.find_corr_button = tk.Button(button_frame, text="8. Find Correlations (Debug)", command=self.run_find_correlations, width=25, height=2, bg="orange")
         self.find_corr_button.pack(side='left', padx=5)
 
+        self.find_significant_button = tk.Button(button_frame, text="Find Significant Regressions", command=self.run_find_significant_regressions, width=25, height=2, bg="lightblue")
+        self.find_significant_button.pack(side='left', padx=5)
+
         # Frame for output
         output_frame = tk.Frame(self, padx=10, pady=10)
         output_frame.pack(fill='both', expand=True)
@@ -233,6 +236,10 @@ class App(tk.Tk):
         ]
         self.run_command(cmd)
 
+    def run_find_significant_regressions(self):
+        cmd = [sys.executable, 'extract_significant_factors.py']
+        self.run_command(cmd)
+
     def run_command(self, cmd, analysis_dir=None):
         self.log_message(f"Running command: {' '.join(cmd)}\n")
         self.import_button.config(state='disabled')
@@ -242,6 +249,7 @@ class App(tk.Tk):
         self.spatial_analysis_button.config(state='disabled')
         self.visualize_button.config(state='disabled')
         self.find_corr_button.config(state='disabled')
+        self.find_significant_button.config(state='disabled')
         thread = threading.Thread(target=self._execute_subprocess, args=(cmd, analysis_dir))
         thread.start()
 
@@ -306,6 +314,7 @@ class App(tk.Tk):
         self.visualize_button.config(state='normal')
         self.comprehensive_analysis_button.config(state='normal')
         self.find_corr_button.config(state='normal')
+        self.find_significant_button.config(state='normal')
 
 if __name__ == "__main__":
     app = App()
