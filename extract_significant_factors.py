@@ -68,7 +68,7 @@ def format_results_to_string(model_dfs):
 def create_consolidated_dataframe(model_dfs):
     """
     Converts the dictionary of DataFrames into a single, consolidated DataFrame
-    with 'model_name' and 'factor_name' columns.
+    with 'model_name', 'model_type', and 'factor_name' columns.
     """
     if not model_dfs:
         return None
@@ -76,7 +76,17 @@ def create_consolidated_dataframe(model_dfs):
     all_rows = []
     for model_name, df in model_dfs.items():
         df_copy = df.copy()
+        
+        # Determine model type
+        if 'nonlinear' in model_name:
+            model_type = 'nonlinear'
+        elif 'linear' in model_name:
+            model_type = 'linear'
+        else:
+            model_type = 'unknown'
+            
         df_copy['model_name'] = model_name
+        df_copy['model_type'] = model_type
         df_copy['factor_name'] = df_copy.index
         all_rows.append(df_copy)
         
@@ -88,7 +98,8 @@ def create_consolidated_dataframe(model_dfs):
     # Reorder columns
     cols = consolidated_df.columns.tolist()
     cols.insert(0, cols.pop(cols.index('model_name')))
-    cols.insert(1, cols.pop(cols.index('factor_name')))
+    cols.insert(1, cols.pop(cols.index('model_type')))
+    cols.insert(2, cols.pop(cols.index('factor_name')))
     consolidated_df = consolidated_df[cols]
     
     return consolidated_df
@@ -134,7 +145,7 @@ if __name__ == '__main__':
         try:
             with open(csv_output_path, 'w', encoding='utf-8') as f:
                 # Define a potential header, can be improved
-                f.write('model_name,factor_name,Coefficient,Std_Error,t_value,p_value,[0.025,0.975]\n')
+                f.write('model_name,model_type,factor_name,Coefficient,Std_Error,t_value,p_value,[0.025,0.975]\n')
             print(f"Info: No significant factors found. Empty CSV summary created at:\n{csv_output_path}")
         except Exception as e:
             print(f"Error: Failed to write empty CSV summary to {csv_output_path}\n{e}", file=sys.stderr)
