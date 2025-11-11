@@ -131,3 +131,83 @@ p値フィルタリングを適用したランキングと、適用しない（�
     *   ハルシネーションのヒートマップが示す空間的パターンと、モデルの空間バイアスの関連性を探る。
 
 この多段階の証明方法により、ハルシネーションの影響メカニズムに関する深い洞察を、論文において包括的かつ説得力のある形で提示することが可能となります。
+
+---
+
+## 空間法則の因子特定分析（計画）
+
+画像の破綻が空間的に偏る（中心寄り/周辺寄り）原因となる「因子」を特定するため、以下の統計的分析計画を立案する。
+
+### 1. 画像群のグループ分け
+
+`spatial_tendency_summary.csv` の `avg_distance_from_center` の値に基づき、画像（`processing_type`）を2つのグループに分類する。
+
+-   **中心集中群 (Group C: Central)**: `avg_distance_from_center` の値が小さい画像群（例：下位30%）。
+-   **周辺集中群 (Group P: Peripheral)**: `avg_distance_from_center` の値が大きい画像群（例：上位30%）。
+
+### 2. 空間因子の抽出
+
+各画像について、破綻位置に影響を与えている可能性のある、以下のような空間因子を計算・抽出する。
+
+-   `high_freq_ratio`: 画像全体の高周波成分の割合（フーリエ変換により算出）。
+-   `texture_complexity`: テクスチャの複雑さ（例：GLCMやLBPを用いて算出）。
+-   `entropy`: 画像のエントロピー（情報の複雑さ）。
+-   `local_quality_mean`: 画像全体の局所SSIMの平均値。
+-   `X1_row`, `X1_col`: （もし関連データがあれば）他の分析で得られた特徴的な座標。
+
+### 3. 統計的比較による因子特定
+
+「中心集中群」と「周辺集中群」の間で、上記で抽出した各因子の分布に統計的に有意な差があるかを検定する。
+
+-   **検定手法**:
+    -   **t検定**: 2群間の平均値の差を検定。
+    -   **コルモゴロフ–スミルノフ検定 (KS検定)**: 2群間の分布全体の形状の差を検定。
+-   **可視化**:
+    -   箱ひげ図やバイオリンプロット、分布のヒストグラムを作成し、視覚的にも差を確認する。
+
+### 4. 結論
+
+2群間で統計的に有意な差が確認された因子を、「破綻の空間的偏りを決定する主要な因子」として特定する。これにより、「画像の〇〇という特徴が、破綻が中心（あるいは周辺）に発生する原因である」と結論付ける。
+
+---
+
+## 分析実行コマンド
+
+ここまでの空間法則分析を実行するための一連のコマンドを以下に記録する。
+
+### 実行環境
+
+Windows環境で、プロジェクトルートに `venv` という仮想環境がセットアップされていることを前提とする。
+
+### ステップ1: 階層分析とSSIMヒートマップ生成
+
+**目的**: 局所SSIMデータから階層分布データ (`ssim_hierarchical_distribution.csv`) と、画像ごとのSSIMヒートマップを生成する。
+
+**コマンド**:
+```bash
+# 1. 仮想環境を有効化
+venv\Scripts\activate
+
+# 2. 階層分析スクリプトを実行
+python ssim_hierarchical_analyzer.py --db_path lfv_analysis.db --output_dir ./hierarchical_analysis_results
+```
+
+### ステップ2: 空間分布の可視化
+
+**目的**: ステップ1で生成したCSVファイルを元に、モデルごとの破綻の空間パターンを可視化した比較プロット (`comparison_Poor_distribution.png`) を生成する。
+
+**コマンド**:
+```bash
+# 仮想環境が有効な状態で実行
+python visualize_hierarchical_distribution.py --csv_path ./hierarchical_analysis_results/ssim_hierarchical_distribution.csv --output_dir ./hierarchical_analysis_results
+```
+
+### ステップ3: 空間的傾向の数値分析
+
+**目的**: 破綻が中心寄りか周辺寄りかを数値的に分析し、その結果 (`spatial_tendency_summary.csv`) を出力する。
+
+**コマンド**:
+```bash
+# 仮想環境が有効な状態で実行
+python analyze_spatial_tendency.py --csv_path ./hierarchical_analysis_results/ssim_hierarchical_distribution.csv --output_dir ./hierarchical_analysis_results
+```
