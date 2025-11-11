@@ -226,6 +226,19 @@ python identify_spatial_factors.py --summary_csv_path ./hierarchical_analysis_re
 -   `hierarchical_analysis_results/spatial_factor_analysis.csv`: 各因子の統計検定結果（t検定、KS検定のp値、平均値など）をまとめたCSVファイル。
 -   `hierarchical_analysis_results/factor_analysis_plots/`: 有意差があった因子について、分布を視覚的に比較するための箱ひげ図（PNG形式）が保存されるディレクトリ。
 
+### ステップ5: 空間法則の因子マップ生成
+
+**目的**: ステップ4の分析結果を元に、破綻の空間的傾向と各因子の関連性を一枚の図にまとめた「因子マップ」を生成する。
+
+**コマンド**:
+```bash
+# 仮想環境が有効な状態で実行
+python generate_factor_map.py --analysis_csv_path ./hierarchical_analysis_results/spatial_factor_analysis.csv --output_md_path ./spatial_factor_map.md
+```
+
+**出力ファイル**:
+-   `spatial_factor_map.md`: Mermaid形式で記述された因子マップ。Markdownビューアで開くと図として表示される。
+
 ### 5. 因子分析結果の解釈
 
 ステップ4で生成される `spatial_factor_analysis.csv` の結果を解釈する方法。

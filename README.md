@@ -14,6 +14,36 @@ This system aims to identify specific factors (X) related to AI-generated images
     pip install -r requirements.txt
     ```
 
+## Mermaid Diagram Generation (Node.js Dependency)
+
+This project uses Mermaid diagrams to visualize analysis results. To render these diagrams into image files (e.g., PNG), Node.js and the `mermaid-cli` tool are required.
+
+### Prerequisites
+
+*   **Node.js and npm**: Ensure Node.js (which includes npm) is installed on your system.
+    *   Download from [Node.js Official Website](https://nodejs.org/).
+
+### Setup
+
+1.  **Install Node.js Dependencies (Project-Local)**:
+    Navigate to the project root directory in your terminal and run the following commands to initialize a Node.js project and install `mermaid-cli` locally:
+    ```bash
+    npm init -y
+    npm install @mermaid-js/mermaid-cli
+    ```
+
+### Usage
+
+To convert a Mermaid Markdown file (e.g., `spatial_factor_map.md`) into a high-resolution PNG image, use the locally installed `mmdc` command via `npx`:
+
+```bash
+npx mmdc -i spatial_factor_map.md -o spatial_factor_map_high_res_vertical_final.png -t neutral --width 1200 --height 1600 --scale 2
+```
+
+*   `-i spatial_factor_map.md`: Input Markdown file containing Mermaid code.
+*   `-o spatial_factor_map_high_res_vertical_final.png`: Output PNG image file name.
+*   `--scale 2`: Option to generate a high-resolution image.
+
 ## Usage
 
 ### GUI

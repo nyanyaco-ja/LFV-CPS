@@ -5,3 +5,6 @@ analysis_results_*/
 __pycache__/
 local_summary.csv
 anomaly_results_*.csv
+node_modules
+*.png
+node_modules/
