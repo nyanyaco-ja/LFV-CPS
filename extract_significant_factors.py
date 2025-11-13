@@ -105,24 +105,40 @@ def create_consolidated_dataframe(model_dfs):
     return consolidated_df
 
 if __name__ == '__main__':
+    import argparse # argparse をインポート
+
+    parser = argparse.ArgumentParser(description="Extract significant factors from regression analysis results.")
+    parser.add_argument('--base_analysis_dir', type=str, help='Base directory to save the summary (e.g., analysis_results_YYYYMMDD_HHMMSS). If not specified, the latest analysis results directory will be used as output base.')
+    args = parser.parse_args()
+
     project_root = os.getcwd()
     
     # Determine the output directory
-    latest_analysis_dir = None
-    list_of_dirs = glob.glob(os.path.join(project_root, 'analysis_results_*/'))
-    if list_of_dirs:
-        latest_analysis_dir = max(list_of_dirs, key=os.path.getmtime)
+    output_base_dir = None
+    if args.base_analysis_dir:
+        output_base_dir = args.base_analysis_dir
+        # Ensure the specified directory exists
+        os.makedirs(output_base_dir, exist_ok=True)
     else:
-        # If no analysis dir, create one to store results
-        timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-        latest_analysis_dir = os.path.join(project_root, f"analysis_results_{timestamp}")
-        os.makedirs(latest_analysis_dir, exist_ok=True)
+        # If no base_analysis_dir is specified, find the latest analysis results directory
+        list_of_dirs = glob.glob(os.path.join(project_root, 'analysis_results_*/'))
+        if list_of_dirs:
+            output_base_dir = max(list_of_dirs, key=os.path.getmtime)
+            print(f"Info: No --base_analysis_dir specified. Automatically selected the latest analysis directory for output: {output_base_dir}")
+        else:
+            # If no analysis dir exists, create a new one for output
+            timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+            output_base_dir = os.path.join(project_root, f"analysis_results_{timestamp}")
+            os.makedirs(output_base_dir, exist_ok=True)
+            print(f"Info: No analysis results directories found. Creating new one for output: {output_base_dir}")
 
     # --- Main logic ---
-    model_dataframes = extract_significant_factors(project_root)
+    # extract_significant_factors searches for regression details across all analysis_results_* directories
+    # within the project_root, not just a single base_analysis_dir.
+    model_dataframes = extract_significant_factors(project_root) 
     
     # --- Save TXT file ---
-    txt_output_path = os.path.join(latest_analysis_dir, 'significant_factors_summary.txt')
+    txt_output_path = os.path.join(output_base_dir, 'significant_factors_summary.txt')
     formatted_txt = format_results_to_string(model_dataframes)
     try:
         with open(txt_output_path, 'w', encoding='utf-8') as f:
@@ -132,7 +148,7 @@ if __name__ == '__main__':
         print(f"Error: Failed to write TXT summary to {txt_output_path}\n{e}", file=sys.stderr)
 
     # --- Save CSV file ---
-    csv_output_path = os.path.join(latest_analysis_dir, 'significant_factors_summary.csv')
+    csv_output_path = os.path.join(output_base_dir, 'significant_factors_summary.csv')
     consolidated_df = create_consolidated_dataframe(model_dataframes)
     if consolidated_df is not None:
         try:
