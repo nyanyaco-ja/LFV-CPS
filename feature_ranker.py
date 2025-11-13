@@ -16,8 +16,8 @@ def rank_features(base_analysis_dir, output_csv, p_value_threshold=None):
     Loads the PDP threshold summary, calculates ranking metrics including RPD, and saves a ranked table.
     Optionally filters features based on p-value from regression details.
     """
-    threshold_summary_path = os.path.join(base_analysis_dir, 'model_model3', 'threshold_results', 'pdp_threshold_summary.csv')
-    pdp_plots_dir = os.path.join(base_analysis_dir, 'model_model3', 'pdp_plots')
+    threshold_summary_path = os.path.join(base_analysis_dir, 'threshold_results', 'pdp_threshold_summary.csv')
+    pdp_plots_dir = os.path.join(base_analysis_dir, 'pdp_plots')
 
     try:
         df = pd.read_csv(threshold_summary_path)
@@ -35,7 +35,7 @@ def rank_features(base_analysis_dir, output_csv, p_value_threshold=None):
     # --- Optional: Filter features by p-value ---
     if p_value_threshold is not None:
         print(f"Filtering features with p-value threshold: {p_value_threshold}")
-        regression_details_path = os.path.join(base_analysis_dir, 'model_model3', 'Z_nonlinear_regression_details.csv')
+        regression_details_path = os.path.join(base_analysis_dir, 'Z_nonlinear_regression_details.csv')
         try:
             regression_df = pd.read_csv(regression_details_path)
             # Filter out 'const' if present, as it's not a feature for ranking
@@ -64,9 +64,10 @@ def rank_features(base_analysis_dir, output_csv, p_value_threshold=None):
             print(f"Error during p-value filtering: {e}. Skipping p-value filtering.")
 
     # --- Calculate Range of Partial Dependence (RPD) ---
+    model_id = os.path.basename(os.path.normpath(base_analysis_dir)).replace('model_', '')
     rpd_data = []
     for feature in df['feature']:
-        pdp_csv_path = os.path.join(pdp_plots_dir, f'pdp_model3_Z_Nonlinear_{feature}.csv')
+        pdp_csv_path = os.path.join(pdp_plots_dir, f'pdp_{model_id}_Z_Nonlinear_{feature}.csv')
         try:
             pdp_df = pd.read_csv(pdp_csv_path)
             rpd = pdp_df['y_value'].max() - pdp_df['y_value'].min()

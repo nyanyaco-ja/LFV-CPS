@@ -137,22 +137,49 @@ class App(tk.Tk):
             self.log_message("Error: No analysis results directories found. Please run 'Run Analysis' first.\n")
             return
         latest_analysis_dir = max(list_of_dirs, key=os.path.getmtime)
-        pdp_csv_dir = os.path.join(latest_analysis_dir, 'model_model3', 'pdp_plots')
+        
+        # Dynamically find the model directory instead of hardcoding 'model_model3'
+        model_dirs = glob.glob(os.path.join(latest_analysis_dir, 'model_*'))
+        if not model_dirs:
+            self.log_message(f"Error: No model directories (e.g., 'model_model3') found in {latest_analysis_dir}.\n")
+            return
+        
+        # Use the first model directory found. A more robust solution might let the user choose.
+        target_model_dir = model_dirs[0]
+        self.log_message(f"Found model directory to analyze: {os.path.basename(target_model_dir)}\n")
+
+        pdp_csv_dir = os.path.join(target_model_dir, 'pdp_plots')
         if not os.path.exists(pdp_csv_dir):
             self.log_message(f"Error: PDP CSV directory not found: {pdp_csv_dir}. Please ensure analysis ran successfully.\n")
             return
-        threshold_output_dir = os.path.join(latest_analysis_dir, 'model_model3', 'threshold_results')
+        threshold_output_dir = os.path.join(target_model_dir, 'threshold_results')
         os.makedirs(threshold_output_dir, exist_ok=True)
         cmd = [sys.executable, 'cli.py', 'pdp_threshold_analyze', '--pdp_csv_dir', pdp_csv_dir, '--output_dir', threshold_output_dir]
         self.run_command(cmd)
 
     def run_feature_ranking(self):
+        # --- Debugging: Check feature_data_path at the start of this step ---
+        self.log_message(f"DEBUG: At the start of run_feature_ranking:\n")
+        self.log_message(f"  > feature_data_path.get(): '{self.feature_data_path.get()}'\n")
+        # --- End Debugging ---
+
         list_of_dirs = glob.glob('analysis_results_*/')
         if not list_of_dirs:
             self.log_message("Error: No analysis results directories found. Please run 'Run Analysis' first.\n")
             return
         latest_analysis_dir = max(list_of_dirs, key=os.path.getmtime)
-        cmd = [sys.executable, 'cli.py', 'rank_features', '--base_analysis_dir', latest_analysis_dir]
+
+        # Dynamically find the model directory to pass to the ranker
+        model_dirs = glob.glob(os.path.join(latest_analysis_dir, 'model_*'))
+        if not model_dirs:
+            self.log_message(f"Error: No model directories found in {latest_analysis_dir} for feature ranking.\n")
+            return
+        
+        # Use the first found model directory
+        target_model_dir = model_dirs[0]
+        self.log_message(f"Using model directory for ranking: {os.path.basename(target_model_dir)}\n")
+
+        cmd = [sys.executable, 'cli.py', 'rank_features', '--base_analysis_dir', target_model_dir]
         try:
             p_val = self.p_value_threshold.get()
             if p_val is not None and p_val >= 0 and p_val <= 1:
@@ -164,6 +191,13 @@ class App(tk.Tk):
     def run_anomaly_detection(self):
         ranking_csv = self.ranking_csv_path.get()
         feature_data_csv = self.feature_data_path.get()
+
+        # --- Debugging: Check the values right before the check ---
+        self.log_message(f"DEBUG: In run_anomaly_detection:\n")
+        self.log_message(f"  > ranking_csv_path.get(): '{ranking_csv}'\n")
+        self.log_message(f"  > feature_data_path.get(): '{feature_data_csv}'\n")
+        # --- End Debugging ---
+
         if not ranking_csv or not feature_data_csv:
             self.log_message("Error: Please select both Feature Ranking and Feature Data CSVs.\n")
             return

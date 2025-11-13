@@ -182,11 +182,17 @@ def main():
     # Drop columns that are identifiers or not intended to be features in regression
     cols_to_drop_from_df = [
         'id', 'condition_name', 'model_id', 'image_id', 'processing_type',
-        'X1_row', 'X1_col', 'total_score'
+        'X1_row', 'X1_col', 'total_score',
+        'original_width', 'original_height', 'upscaled_width', 'upscaled_height' # ユーザーの指示で追加
     ]
     
     # Drop columns from the original DataFrame first, then select numeric types
     df_processed = df.drop(columns=[col for col in cols_to_drop_from_df if col in df.columns], errors='ignore')
+    
+    # Convert 'region' to dummy variables for correlation analysis
+    if 'region' in df_processed.columns:
+        df_processed = pd.get_dummies(df_processed, columns=['region'], drop_first=True, dtype=float)
+
     df_numeric = df_processed.select_dtypes(include=np.number)
     
     # Ensure 'region' is treated as a categorical variable if it's present and numeric

@@ -160,7 +160,7 @@ def main():
             ranking_output_csv = args.output_csv
         else:
             # Default to saving in the threshold_results directory, with a timestamp
-            ranking_output_dir = os.path.join(args.base_analysis_dir, 'model_model3', 'threshold_results')
+            ranking_output_dir = os.path.join(args.base_analysis_dir, 'threshold_results')
             os.makedirs(ranking_output_dir, exist_ok=True)
             timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
             ranking_output_csv = os.path.join(ranking_output_dir, f"feature_ranking_{timestamp}.csv")

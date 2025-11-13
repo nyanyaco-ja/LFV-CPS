@@ -62,6 +62,12 @@ def generate_pdp_plots(model, X_data, feature_names, output_dir, model_id, plot_
             # Calculate slope
             x_values = pdp_results['grid_values'][0]
             y_values = pdp_results['average'][0]
+
+            # ガード節: x_valuesの要素が2未満の場合、傾き計算をスキップ
+            if len(x_values) < 2:
+                print(f"  > Warning: Skipping slope calculation and plot for '{feature}' as it has only one unique value.")
+                continue
+
             slopes = np.gradient(y_values, x_values)
 
             # --- Dynamic Slope Scaling ---

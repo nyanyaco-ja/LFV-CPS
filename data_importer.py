@@ -110,10 +110,11 @@ def import_global_csv(global_csv_path, condition_name, db_path):
 
         df = pd.read_csv(global_csv_path)
 
-        # model_idはcondition_nameから取得し、CSVのmodel列は使用しない
+        # model_idはCSVの'model'列から取得し、存在しない場合はcondition_nameをフォールバックとして使用
         if 'model' in df.columns:
-            df = df.drop(columns=['model'])
-        df['model_id'] = condition_name
+            df.rename(columns={'model': 'model_id'}, inplace=True)
+        else:
+            df['model_id'] = condition_name
         
         parsed_ids = df['image_id'].str.split(pat='_', n=1, expand=True)
         df['processing_type'] = parsed_ids[1]
@@ -121,8 +122,8 @@ def import_global_csv(global_csv_path, condition_name, db_path):
 
         df['condition_name'] = condition_name
 
-        columns_to_drop = ['original_path', 'upscaled_path']
-        df.drop(columns=[col for col in columns_to_drop if col in df.columns], inplace=True)
+        
+        df.drop(columns=[col for col in [] if col in df.columns], inplace=True)
         
         df.to_sql('global_analysis', conn, if_exists='append', index=False, chunksize=1000)
         print(f"Finished importing global CSV for condition '{condition_name}'.")

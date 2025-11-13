@@ -63,6 +63,10 @@ def _run_regression(y, X, model_name="Linear"):
         print(f"  > Warning: Data for {model_name} regression is empty.")
         return None, None, None, None # Consistently return 4 Nones
 
+    # sklearnの警告を避けるため、整数型を浮動小数点数型に変換
+    for col in X.select_dtypes(include='integer').columns:
+        X[col] = X[col].astype(float)
+
     # Drop columns with all NaN values from X before regression
     X = X.dropna(axis=1, how='all')
     # Drop rows with NaN values from X or y
@@ -141,6 +145,8 @@ def find_significant_factors(df_merged, refine_p_threshold=0.05, output_dir=None
 
     X_base = df_merged.drop(columns=[
         'id', 'condition_name', 'model_id', 'image_id', 'processing_type',
+        'original_path', 'upscaled_path', 'original_format', 'upscaled_format', # Exclude path and format strings
+        'original_width', 'original_height', 'upscaled_width', 'upscaled_height', # Exclude resolution features
         'Z_Shallow_Pct', 'X1_row', 'X1_col', 'region', 'distance_from_center',
         'total_score' # total_scoreを除外
     ], errors='ignore')
@@ -276,6 +282,8 @@ def find_spatial_bias_factors(df_merged, refine_p_threshold=0.05, output_dir=Non
     y = df_merged['distance_from_center']
     X_base = df_merged.drop(columns=[
         'id', 'condition_name', 'model_id', 'image_id', 'processing_type', 
+        'original_path', 'upscaled_path', 'original_format', 'upscaled_format', # Exclude path and format strings
+        'original_width', 'original_height', 'upscaled_width', 'upscaled_height', # Exclude resolution features
         'Z_Shallow_Pct', 'X1_row', 'X1_col', 'region', 'distance_from_center',
         'total_score' # total_scoreを除外
     ], errors='ignore')
@@ -480,8 +488,29 @@ def main():
     df_global['image_id'] = df_global['image_id'].astype(str) # Ensure type consistency
     conn.close()
 
+    # --- Debugging: Check data before merge ---
+    print("\n--- DEBUG: Before Merge ---")
+    print("\n[df_local_summary Info]")
+    df_local_summary.info(verbose=True)
+    print("\n[df_local_summary Head for Merge Keys]")
+    print(df_local_summary[['condition_name', 'model_id', 'image_id', 'processing_type']].head().to_string())
+
+    print("\n[df_global Info]")
+    df_global.info(verbose=True)
+    print("\n[df_global Head for Merge Keys]")
+    print(df_global[['condition_name', 'model_id', 'image_id', 'processing_type']].head().to_string())
+    print("\n--- END DEBUG: Before Merge ---\n")
+
     print("Merging local and global data...")
     df_merged = pd.merge(df_local_summary, df_global, on=['condition_name', 'model_id', 'image_id', 'processing_type'])
+
+    # --- Debugging: Check the state of the merged dataframe ---
+    print(f"DEBUG: df_merged has {len(df_merged)} rows after merge.")
+    if not df_merged.empty:
+        print(f"DEBUG: Unique model_ids in df_merged: {df_merged['model_id'].unique()}")
+        print("DEBUG: df_merged.head():")
+        print(df_merged.head().to_string())
+    # --- End Debugging ---
 
     # --- Pre-calculate columns for analyses ---
     # For spatial bias test (Analysis B)
