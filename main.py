@@ -74,6 +74,8 @@ class App(tk.Tk):
 
         self.import_button = tk.Button(button_frame, text="1. Run Data Import", command=self.run_import, width=15, height=2)
         self.import_button.pack(side='left', padx=5)
+        self.hierarchical_analysis_button = tk.Button(button_frame, text="1.1. Run Hierarchical Analysis", command=self.run_hierarchical_analysis, width=25, height=2)
+        self.hierarchical_analysis_button.pack(side='left', padx=5)
         self.analyze_button = tk.Button(button_frame, text="2. Run Analysis", command=self.run_analysis, width=15, height=2)
         self.analyze_button.pack(side='left', padx=5)
         self.pdp_threshold_button = tk.Button(button_frame, text="3. Run PDP Threshold Analysis", command=self.run_pdp_threshold_analysis, width=22, height=2)
@@ -139,6 +141,12 @@ class App(tk.Tk):
 
     def run_import(self):
         cmd = [sys.executable, 'cli.py', 'import', '--local_root_dir', self.local_dir.get(), '--global_csv_path', self.global_csv.get(), '--db_path', self.db_path.get()]
+        self.run_command(cmd)
+
+    def run_hierarchical_analysis(self):
+        output_dir = "./hierarchical_analysis_results"
+        os.makedirs(output_dir, exist_ok=True)
+        cmd = [sys.executable, 'ssim_hierarchical_analyzer.py', '--db_path', self.db_path.get(), '--output_dir', output_dir]
         self.run_command(cmd)
 
     def run_analysis(self):
@@ -387,6 +395,7 @@ class App(tk.Tk):
 
     def enable_buttons(self):
         self.import_button.config(state='normal')
+        self.hierarchical_analysis_button.config(state='normal')
         self.analyze_button.config(state='normal')
         self.pdp_threshold_button.config(state='normal')
         self.anomaly_button.config(state='normal')
