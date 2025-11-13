@@ -84,8 +84,22 @@ class App(tk.Tk):
         self.spatial_analysis_button.pack(side='left', padx=5)
         self.visualize_button = tk.Button(button_frame, text="6. Visualize Spatial Insights", command=self.run_visualize_insights, width=25, height=2)
         self.visualize_button.pack(side='left', padx=5)
-        self.comprehensive_analysis_button = tk.Button(button_frame, text="7. Run Comprehensive Multivariate Analysis", command=self.run_comprehensive_multivariate_analysis_gui, width=35, height=2)
-        self.comprehensive_analysis_button.pack(side='left', padx=5)
+        # --- Comprehensive Analysis Directory Selection ---
+        comprehensive_frame = tk.Frame(button_frame)
+        comprehensive_frame.pack(pady=(5, 0), fill=tk.X)
+
+        comprehensive_label = tk.Label(comprehensive_frame, text="Analysis Dir:")
+        comprehensive_label.pack(side=tk.LEFT, padx=(5, 2))
+
+        self.comprehensive_analysis_dir_var = tk.StringVar()
+        comprehensive_entry = tk.Entry(comprehensive_frame, textvariable=self.comprehensive_analysis_dir_var, state='readonly')
+        comprehensive_entry.pack(side=tk.LEFT, expand=True, fill=tk.X)
+
+        comprehensive_select_button = tk.Button(comprehensive_frame, text="Select Dir", command=self.select_comprehensive_analysis_dir)
+        comprehensive_select_button.pack(side=tk.LEFT, padx=(2, 5))
+
+        self.comprehensive_analysis_button = tk.Button(button_frame, text="7. Run Comprehensive Multivariate Analysis", command=self.run_comprehensive_multivariate_analysis_gui, bg='#FFDDC1', height=2)
+        self.comprehensive_analysis_button.pack(pady=5, fill=tk.X)
         self.find_corr_button = tk.Button(button_frame, text="8. Find Correlations (Debug)", command=self.run_find_correlations, width=25, height=2, bg="orange")
         self.find_corr_button.pack(side='left', padx=5)
 
@@ -256,13 +270,34 @@ class App(tk.Tk):
         cmd = [venv_python_executable, 'find_strong_correlations.py', '--integrated_csv', integrated_csv]
         self.run_command(cmd)
 
+    def select_comprehensive_analysis_dir(self):
+        """Opens a dialog to select an analysis directory."""
+        directory_path = filedialog.askdirectory(
+            initialdir='.',
+            title="Select Analysis Directory",
+            mustexist=True
+        )
+        if directory_path:
+            # Use os.path.normpath to ensure consistent path format
+            self.comprehensive_analysis_dir_var.set(os.path.normpath(directory_path))
+
     def run_comprehensive_multivariate_analysis_gui(self):
-        list_of_dirs = glob.glob('analysis_results_*/')
-        if not list_of_dirs:
-            self.log_message("Error: No analysis results directories found. Please run 'Run Analysis' first.\n")
-            return
-        latest_analysis_dir = max(list_of_dirs, key=os.path.getmtime)
-        
+        """Runs the comprehensive multivariate analysis script."""
+        base_dir = self.comprehensive_analysis_dir_var.get()
+
+        if base_dir and os.path.isdir(base_dir):
+            latest_analysis_dir = base_dir
+            self.log_message(f"Info: Using user-selected analysis directory: {latest_analysis_dir}\n")
+        else:
+            self.log_message("Info: No directory selected. Searching for the latest analysis directory...\n")
+            list_of_dirs = glob.glob('analysis_results_*/')
+            if not list_of_dirs:
+                self.log_message("Error: No analysis results directories found. Please run 'Run Analysis' first.\n")
+                return
+            latest_analysis_dir = max(list_of_dirs, key=os.path.getmtime)
+            # Log the selected directory for clarity
+            self.log_message(f"Info: Automatically selected the latest analysis directory: {latest_analysis_dir}\n")
+
         cmd = [
             sys.executable, 'run_comprehensive_multivariate_analysis.py',
             '--base_analysis_dir', latest_analysis_dir,
@@ -271,7 +306,18 @@ class App(tk.Tk):
         self.run_command(cmd)
 
     def run_find_significant_regressions(self):
+        # Get the directory selected for comprehensive analysis
+        selected_dir = self.comprehensive_analysis_dir_var.get()
+        
         cmd = [sys.executable, 'extract_significant_factors.py']
+        
+        if selected_dir and os.path.isdir(selected_dir):
+            cmd.extend(['--base_analysis_dir', selected_dir])
+            self.log_message(f"Info: Using selected directory for significant factor extraction: {selected_dir}\n")
+        else:
+            self.log_message("Info: No specific directory selected for significant factor extraction. 'extract_significant_factors.py' will automatically find the latest.\n")
+            # If no directory is selected, extract_significant_factors.py will use its own logic to find the latest.
+
         self.run_command(cmd)
 
     def run_command(self, cmd, analysis_dir=None):

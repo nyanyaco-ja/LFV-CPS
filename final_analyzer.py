@@ -224,7 +224,7 @@ def find_significant_factors(df_merged, refine_p_threshold=0.05, output_dir=None
         'X_nonlinear_data': X_nonlinear
     }
 
-def test_spatial_bias(df_merged):
+def test_spatial_bias(df_merged, image_width, image_height):
     """Analysis B: Evaluate spatial bias of X1 coordinates using Chi-squared test."""
     print("Testing for spatial bias in X1 coordinates...")
     if df_merged.empty:
@@ -235,7 +235,7 @@ def test_spatial_bias(df_merged):
     observed_counts = df_merged['region'].value_counts().sort_index()
     
     # Expected counts based on area ratio
-    center_x, center_y = IMAGE_WIDTH / 2, IMAGE_HEIGHT / 2
+    center_x, center_y = image_width / 2, image_height / 2
     max_distance = np.sqrt(center_x**2 + center_y**2)
     total_area = np.pi * max_distance**2
     area_center = np.pi * (max_distance * 0.33)**2
@@ -419,25 +419,25 @@ def find_spatial_bias_factors(df_merged, refine_p_threshold=0.05, output_dir=Non
             'actual_refine_p_threshold': refine_p_threshold # Return the actual threshold used for plotting
 }
 
-def analyze_spatial_data(df_merged, refine_p_threshold=0.05, output_dir=None):
+def analyze_spatial_data(df_merged, image_width, image_height, refine_p_threshold=0.05, output_dir=None):
     """Wrapper function to perform all spatial analysis."""
     print("Performing spatial analysis...")
     
     # Calculate distance from center and region for X1 coordinates
     df_merged['distance_from_center'] = np.sqrt(
-        (df_merged['X1_row'] - IMAGE_HEIGHT / 2)**2 +
-        (df_merged['X1_col'] - IMAGE_WIDTH / 2)**2
+        (df_merged['X1_row'] - image_height / 2)**2 +
+        (df_merged['X1_col'] - image_width / 2)**2
     )
     
     # Define regions based on distance from center
-    max_distance = np.sqrt((IMAGE_HEIGHT / 2)**2 + (IMAGE_WIDTH / 2)**2)
+    max_distance = np.sqrt((image_height / 2)**2 + (image_width / 2)**2)
     df_merged['region'] = pd.cut(df_merged['distance_from_center'],
                                 bins=[0, max_distance * 0.33, max_distance * 0.66, max_distance],
                                 labels=['center', 'middle', 'outer'],
                                 include_lowest=True)
 
     # Analysis B: Test spatial bias
-    spatial_bias_test_results = test_spatial_bias(df_merged.copy())
+    spatial_bias_test_results = test_spatial_bias(df_merged.copy(), image_width, image_height)
 
     # Analysis C: Find factors for spatial bias
     spatial_bias_factors_results = find_spatial_bias_factors(df_merged.copy(), refine_p_threshold=refine_p_threshold, output_dir=output_dir)
@@ -504,24 +504,17 @@ def main():
     print("Merging local and global data...")
     df_merged = pd.merge(df_local_summary, df_global, on=['condition_name', 'model_id', 'image_id', 'processing_type'])
 
-    # --- Debugging: Check the state of the merged dataframe ---
-    print(f"DEBUG: df_merged has {len(df_merged)} rows after merge.")
-    if not df_merged.empty:
-        print(f"DEBUG: Unique model_ids in df_merged: {df_merged['model_id'].unique()}")
-        print("DEBUG: df_merged.head():")
-        print(df_merged.head().to_string())
-    # --- End Debugging ---
-
-    # --- Pre-calculate columns for analyses ---
-    # For spatial bias test (Analysis B)
-    center_x, center_y = IMAGE_WIDTH / 2, IMAGE_HEIGHT / 2
-    max_distance = np.sqrt(center_x**2 + center_y**2)
-    distances = np.sqrt((df_merged['X1_col'] - center_x)**2 + (df_merged['X1_row'] - center_y)**2)
-    bins = [0, max_distance * 0.33, max_distance * 0.66, max_distance]
-    df_merged['region'] = pd.cut(distances, bins=bins, labels=['center', 'middle', 'outer'], include_lowest=True)
-
-    # For spatial bias factor analysis (Analysis C)
-    df_merged['distance_from_center'] = distances
+    # --- Dynamically determine image dimensions ---
+    if 'original_width' not in df_merged.columns or 'original_height' not in df_merged.columns:
+        print("Warning: 'original_width' or 'original_height' not found. Falling back to hardcoded 1024x1024.")
+        image_width = 1024
+        image_height = 1024
+    else:
+        # Assume all images have the same resolution and use the first one.
+        image_width = df_merged['original_width'].iloc[0]
+        image_height = df_merged['original_height'].iloc[0]
+        if not (df_merged['original_width'] == image_width).all() or not (df_merged['original_height'] == image_height).all():
+            print("Warning: Images have mixed resolutions. Spatial analysis might be inaccurate.")
 
     # Save the df_merged with calculated spatial features to integrated_analysis_results.csv
     # This file is used by subsequent analysis steps (e.g., comprehensive multivariate analysis)
@@ -543,7 +536,7 @@ def main():
 
         # --- Spatial Analysis ---
         print("\n--- Spatial Analysis ---")
-        spatial_results = analyze_spatial_data(df_model_specific.copy(), refine_p_threshold=refine_p_threshold, output_dir=model_output_dir)
+        spatial_results = analyze_spatial_data(df_model_specific.copy(), image_width, image_height, refine_p_threshold=refine_p_threshold, output_dir=model_output_dir)
 
         # Save spatial results
         if spatial_results['linear_summary_df'] is not None:

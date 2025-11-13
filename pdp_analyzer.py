@@ -39,14 +39,25 @@ def generate_pdp_plots(model, X_data, feature_names, output_dir, model_id, plot_
     pdp_dir = os.path.join(output_dir, "pdp_plots")
     os.makedirs(pdp_dir, exist_ok=True)
 
-    valid_features = [f for f in feature_names if f in X_data.columns]
+    # Convert relevant integer columns to float to avoid scikit-learn FutureWarning
+    # Specifically target columns that might be quadratic terms of integer features
+    # and resolution-related columns that might be used in PDPs.
+    X_processed = X_data.copy() # Work on a copy to avoid modifying the original DataFrame
+    for col in X_processed.columns:
+        # Check if column is numeric and integer type
+        if pd.api.types.is_integer_dtype(X_processed[col]):
+            # Convert to float if it's a resolution-related column or a quadratic term
+            if ('_width' in col or '_height' in col or col.endswith('_sq')):
+                X_processed[col] = X_processed[col].astype(float)
+
+    valid_features = [f for f in feature_names if f in X_processed.columns]
     if not valid_features:
         print(f"  > Warning: No valid features found in X_data for PDP generation for {model_id}.")
         return
 
     try:
         wrapped_model = StatsmodelsWrapper(model)
-        wrapped_model.fit(X_data)
+        wrapped_model.fit(X_processed) # Fit with processed X_data
 
         for feature in valid_features:
             if feature == 'const':
@@ -54,7 +65,7 @@ def generate_pdp_plots(model, X_data, feature_names, output_dir, model_id, plot_
 
             pdp_results = partial_dependence(
                 wrapped_model,
-                X=X_data,
+                X=X_processed, # Use the processed DataFrame here
                 features=[feature],
                 kind='average'
             )

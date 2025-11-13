@@ -191,15 +191,14 @@ def main():
     
     # Convert 'region' to dummy variables for correlation analysis
     if 'region' in df_processed.columns:
-        df_processed = pd.get_dummies(df_processed, columns=['region'], drop_first=True, dtype=float)
+        # If there's only one category, drop_first=True would remove everything.
+        # So, we only use drop_first=True if there are multiple categories.
+        if df_processed['region'].nunique() > 1:
+            df_processed = pd.get_dummies(df_processed, columns=['region'], drop_first=True, dtype=float)
+        else:
+            df_processed = pd.get_dummies(df_processed, columns=['region'], drop_first=False, dtype=float)
 
     df_numeric = df_processed.select_dtypes(include=np.number)
-    
-    # Ensure 'region' is treated as a categorical variable if it's present and numeric
-    # For correlation, we might want to keep it if it's numeric, but for consistency with regression
-    # where it might be handled differently or excluded, it's better to align.
-    # However, for correlation, if it's numeric, it's fine to keep it.
-    # The main goal here is to remove identifiers that should never be features.
     
     corr_matrix = df_numeric.corr()
 
