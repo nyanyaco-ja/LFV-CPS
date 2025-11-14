@@ -23,6 +23,24 @@ FACTORS_TO_ANALYZE = [
 # Significance level for p-value
 P_VALUE_THRESHOLD = 0.05
 
+def _perform_descriptive_analysis(df_factors, group_name, output_path):
+    """Calculates and saves descriptive statistics for factors in a single group."""
+    print(f"\n--- Performing Descriptive Analysis for {group_name} Group ---")
+    descriptive_stats = df_factors[FACTORS_TO_ANALYZE].describe().transpose()
+    output_csv = output_path / f"descriptive_stats_{group_name}.csv"
+    descriptive_stats.to_csv(output_csv, index=True)
+    print(f"Descriptive statistics for {group_name} Group saved to: {output_csv}")
+    return descriptive_stats
+
+def _perform_correlation_analysis(df_factors, group_name, output_path):
+    """Calculates and saves the correlation matrix for factors in a single group."""
+    print(f"\n--- Performing Correlation Analysis for {group_name} Group ---")
+    correlation_matrix = df_factors[FACTORS_TO_ANALYZE].corr()
+    output_csv = output_path / f"correlation_matrix_{group_name}.csv"
+    correlation_matrix.to_csv(output_csv, index=True)
+    print(f"Correlation matrix for {group_name} Group saved to: {output_csv}")
+    return correlation_matrix
+
 def identify_factors(summary_csv_path, db_path, output_dir):
     """
     Identifies significant factors that determine the spatial tendency of failures.
@@ -33,7 +51,7 @@ def identify_factors(summary_csv_path, db_path, output_dir):
 
     # 1. Group images based on spatial tendency
     try:
-        df_tendency = pd.read_csv(summary_csv_path)
+        df_tendency = pd.read_csv(summary_csv_path, dtype={'processing_type': str})
     except FileNotFoundError:
         print(f"Error: Summary file not found at {summary_csv_path}")
         return
@@ -52,6 +70,50 @@ def identify_factors(summary_csv_path, db_path, output_dir):
     print(f"Group Division (Quantile = {GROUP_QUANTILE}):")
     print(f"  - Central Group: {len(central_group_df)} images (avg_dist <= {central_threshold:.2f})")
     print(f"  - Peripheral Group: {len(peripheral_group_df)} images (avg_dist >= {peripheral_threshold:.2f})")
+
+    # --- Robust Group Size Check and Conditional Analysis ---
+    min_group_size = 2 # Minimum number of images required for statistical comparison
+
+    can_compare_two_groups = len(central_group_df) >= min_group_size and len(peripheral_group_df) >= min_group_size
+    central_group_sufficient = len(central_group_df) >= min_group_size
+    peripheral_group_sufficient = len(peripheral_group_df) >= min_group_size
+
+    if can_compare_two_groups:
+        print("\nBoth Central and Peripheral groups have sufficient data for a two-group statistical comparison.")
+        # Proceed with two-group comparison logic below
+    elif central_group_sufficient and not peripheral_group_sufficient:
+        print(f"\nWarning: Peripheral Group has insufficient data ({len(peripheral_group_df)} images, need at least {min_group_size}).")
+        print("Two-group statistical comparison is not possible. Focusing on descriptive analysis of the Central Group.")
+        
+        conn = sqlite3.connect(db_path) # Open connection for single group
+        central_factors = get_factor_data(central_group_df)
+        conn.close() # Close connection after data retrieval
+
+        if central_factors.empty:
+            print("Could not retrieve factor data for the Central Group. Aborting single-group analysis.")
+            return
+
+        _perform_descriptive_analysis(central_factors, "Central", output_path)
+        _perform_correlation_analysis(central_factors, "Central", output_path)
+        return # Exit after single-group analysis
+    elif peripheral_group_sufficient and not central_group_sufficient:
+        print(f"\nWarning: Central Group has insufficient data ({len(central_group_df)} images, need at least {min_group_size}).")
+        print("Two-group statistical comparison is not possible. Focusing on descriptive analysis of the Peripheral Group.")
+        
+        conn = sqlite3.connect(db_path) # Open connection for single group
+        peripheral_factors = get_factor_data(peripheral_group_df)
+        conn.close() # Close connection after data retrieval
+
+        if peripheral_factors.empty:
+            print("Could not retrieve factor data for the Peripheral Group. Aborting single-group analysis.")
+            return
+
+        _perform_descriptive_analysis(peripheral_factors, "Peripheral", output_path)
+        _perform_correlation_analysis(peripheral_factors, "Peripheral", output_path)
+        return # Exit after single-group analysis
+    else: # Both groups have insufficient data
+        print(f"\nWarning: Both Central ({len(central_group_df)} images) and Peripheral ({len(peripheral_group_df)} images) groups have insufficient data (need at least {min_group_size} images each) for any meaningful analysis. Aborting factor analysis.")
+        return # Exit if no meaningful analysis can be performed
 
     # 2. Retrieve factor data from the database
     conn = sqlite3.connect(db_path)
@@ -115,6 +177,10 @@ def identify_factors(summary_csv_path, db_path, output_dir):
             'mean_central': group_c.mean(),
             'mean_peripheral': group_p.mean()
         })
+
+    if not analysis_results:
+        print("\nError: Not enough data points (images) in either the Central or Peripheral group to perform statistical tests for any factor. Each group needs at least 2 images.")
+        return # Abort gracefully
 
     df_results = pd.DataFrame(analysis_results)
     df_results['significant_t'] = df_results['t_pvalue'] < P_VALUE_THRESHOLD
