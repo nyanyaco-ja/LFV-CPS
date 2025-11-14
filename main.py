@@ -179,13 +179,15 @@ class App(tk.Tk):
 
     def run_hierarchical_analysis(self):
         user_specified_dir = self.spatial_output_dir_var.get().strip()
+        timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
         
         if user_specified_dir:
-            self.current_hierarchical_output_dir = user_specified_dir
-            self.log_message(f"空間分析結果は指定されたディレクトリに保存されます: {self.current_hierarchical_output_dir}/\n")
+            # User specified a directory: create a timestamped subfolder within it
+            self.current_hierarchical_output_dir = os.path.join(user_specified_dir, f"{self.hierarchical_output_base_dir}_{timestamp}")
+            self.log_message(f"空間分析結果は指定されたディレクトリ内にタイムスタンプ付きで保存されます: {self.current_hierarchical_output_dir}/\n")
         else:
-            timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-            self.current_hierarchical_output_dir = os.path.join(self.hierarchical_output_base_dir, f"{self.hierarchical_output_base_dir}_{timestamp}")
+            # No directory specified: create a timestamped directory at the top level
+            self.current_hierarchical_output_dir = f"{self.hierarchical_output_base_dir}_{timestamp}"
             self.log_message(f"空間分析結果は自動生成されたディレクトリに保存されます: {self.current_hierarchical_output_dir}/\n")
         
         os.makedirs(self.current_hierarchical_output_dir, exist_ok=True)
