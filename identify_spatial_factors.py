@@ -1,3 +1,4 @@
+import sys # Import sys module
 import pandas as pd
 import numpy as np
 import sqlite3
@@ -54,11 +55,11 @@ def identify_factors(summary_csv_path, db_path, output_dir):
         df_tendency = pd.read_csv(summary_csv_path, dtype={'processing_type': str})
     except FileNotFoundError:
         print(f"Error: Summary file not found at {summary_csv_path}")
-        return
+        sys.exit(1) # Exit with error code
 
     if df_tendency.empty:
         print("Tendency summary CSV is empty. Cannot perform factor analysis.")
-        return
+        sys.exit(1) # Exit with error code
 
     # Define thresholds for central and peripheral groups
     central_threshold = df_tendency['avg_distance_from_center'].quantile(GROUP_QUANTILE)
@@ -91,11 +92,11 @@ def identify_factors(summary_csv_path, db_path, output_dir):
 
         if central_factors.empty:
             print("Could not retrieve factor data for the Central Group. Aborting single-group analysis.")
-            return
+            sys.exit(1) # Exit with error code
 
         _perform_descriptive_analysis(central_factors, "Central", output_path)
         _perform_correlation_analysis(central_factors, "Central", output_path)
-        return # Exit after single-group analysis
+        sys.exit(0) # Exit successfully after single-group analysis
     elif peripheral_group_sufficient and not central_group_sufficient:
         print(f"\nWarning: Central Group has insufficient data ({len(central_group_df)} images, need at least {min_group_size}).")
         print("Two-group statistical comparison is not possible. Focusing on descriptive analysis of the Peripheral Group.")
@@ -106,14 +107,14 @@ def identify_factors(summary_csv_path, db_path, output_dir):
 
         if peripheral_factors.empty:
             print("Could not retrieve factor data for the Peripheral Group. Aborting single-group analysis.")
-            return
+            sys.exit(1) # Exit with error code
 
         _perform_descriptive_analysis(peripheral_factors, "Peripheral", output_path)
         _perform_correlation_analysis(peripheral_factors, "Peripheral", output_path)
-        return # Exit after single-group analysis
+        sys.exit(0) # Exit successfully after single-group analysis
     else: # Both groups have insufficient data
         print(f"\nWarning: Both Central ({len(central_group_df)} images) and Peripheral ({len(peripheral_group_df)} images) groups have insufficient data (need at least {min_group_size} images each) for any meaningful analysis. Aborting factor analysis.")
-        return # Exit if no meaningful analysis can be performed
+        sys.exit(1) # Exit with error code
 
     # 2. Retrieve factor data from the database
     conn = sqlite3.connect(db_path)
@@ -150,7 +151,7 @@ def identify_factors(summary_csv_path, db_path, output_dir):
 
     if central_factors.empty or peripheral_factors.empty:
         print("Could not retrieve factor data for one or both groups. Aborting.")
-        return
+        sys.exit(1) # Exit with error code
 
     # 3. Perform statistical tests for each factor
     analysis_results = []
@@ -180,7 +181,7 @@ def identify_factors(summary_csv_path, db_path, output_dir):
 
     if not analysis_results:
         print("\nError: Not enough data points (images) in either the Central or Peripheral group to perform statistical tests for any factor. Each group needs at least 2 images.")
-        return # Abort gracefully
+        sys.exit(1) # Exit with error code
 
     df_results = pd.DataFrame(analysis_results)
     df_results['significant_t'] = df_results['t_pvalue'] < P_VALUE_THRESHOLD
