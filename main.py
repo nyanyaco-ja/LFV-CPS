@@ -74,8 +74,6 @@ class App(tk.Tk):
 
         self.import_button = tk.Button(button_frame, text="1. Run Data Import", command=self.run_import, width=15, height=2)
         self.import_button.pack(side='left', padx=5)
-        self.hierarchical_analysis_button = tk.Button(button_frame, text="1.1. Run Hierarchical Analysis", command=self.run_hierarchical_analysis, width=25, height=2)
-        self.hierarchical_analysis_button.pack(side='left', padx=5)
         self.analyze_button = tk.Button(button_frame, text="2. Run Analysis", command=self.run_analysis, width=15, height=2)
         self.analyze_button.pack(side='left', padx=5)
         self.pdp_threshold_button = tk.Button(button_frame, text="3. Run PDP Threshold Analysis", command=self.run_pdp_threshold_analysis, width=22, height=2)
@@ -107,6 +105,25 @@ class App(tk.Tk):
 
         self.find_significant_button = tk.Button(button_frame, text="Find Significant Regressions", command=self.run_find_significant_regressions, width=25, height=2, bg="lightblue")
         self.find_significant_button.pack(side='left', padx=5)
+
+        # --- Spatial Factor Identification Analysis Section ---
+        spatial_factor_frame = tk.LabelFrame(self, text="空間法則の因子特定分析", padx=10, pady=10)
+        spatial_factor_frame.pack(fill='x', side='top', padx=10, pady=5)
+
+        self.hierarchical_analysis_button = tk.Button(spatial_factor_frame, text="ステップ1: 階層分析とヒートマップ生成", command=self.run_hierarchical_analysis, width=35, height=2)
+        self.hierarchical_analysis_button.pack(side='left', padx=5, pady=2)
+
+        self.visualize_distribution_button = tk.Button(spatial_factor_frame, text="ステップ2: 空間分布の可視化", command=self.run_visualize_hierarchical_distribution, width=30, height=2, state='disabled')
+        self.visualize_distribution_button.pack(side='left', padx=5, pady=2)
+
+        self.analyze_tendency_button = tk.Button(spatial_factor_frame, text="ステップ3: 空間的傾向の数値分析", command=self.run_analyze_spatial_tendency, width=30, height=2, state='disabled')
+        self.analyze_tendency_button.pack(side='left', padx=5, pady=2)
+
+        self.identify_factors_button = tk.Button(spatial_factor_frame, text="ステップ4: 空間的傾向因子の特定", command=self.run_identify_spatial_factors, width=30, height=2, state='disabled')
+        self.identify_factors_button.pack(side='left', padx=5, pady=2)
+
+        self.generate_factor_map_button = tk.Button(spatial_factor_frame, text="ステップ5: 空間法則の因子マップ生成", command=self.run_generate_factor_map, width=35, height=2, state='disabled')
+        self.generate_factor_map_button.pack(side='left', padx=5, pady=2)
 
         # Frame for output
         output_frame = tk.Frame(self, padx=10, pady=10)
@@ -147,6 +164,43 @@ class App(tk.Tk):
         output_dir = "./hierarchical_analysis_results"
         os.makedirs(output_dir, exist_ok=True)
         cmd = [sys.executable, 'ssim_hierarchical_analyzer.py', '--db_path', self.db_path.get(), '--output_dir', output_dir]
+        self.run_command(cmd)
+
+    def run_visualize_hierarchical_distribution(self):
+        output_dir = "./hierarchical_analysis_results"
+        csv_path = os.path.join(output_dir, 'ssim_hierarchical_distribution.csv')
+        if not os.path.exists(csv_path):
+            self.log_message(f"Error: {csv_path} not found. Please run 'ステップ1: 階層分析とヒートマップ生成' first.\n")
+            return
+        cmd = [sys.executable, 'visualize_hierarchical_distribution.py', '--csv_path', csv_path, '--output_dir', output_dir]
+        self.run_command(cmd)
+
+    def run_analyze_spatial_tendency(self):
+        output_dir = "./hierarchical_analysis_results"
+        csv_path = os.path.join(output_dir, 'ssim_hierarchical_distribution.csv')
+        if not os.path.exists(csv_path):
+            self.log_message(f"Error: {csv_path} not found. Please run 'ステップ1: 階層分析とヒートマップ生成' first.\n")
+            return
+        cmd = [sys.executable, 'analyze_spatial_tendency.py', '--csv_path', csv_path, '--output_dir', output_dir]
+        self.run_command(cmd)
+
+    def run_identify_spatial_factors(self):
+        output_dir = "./hierarchical_analysis_results"
+        summary_csv_path = os.path.join(output_dir, 'spatial_tendency_summary.csv')
+        if not os.path.exists(summary_csv_path):
+            self.log_message(f"Error: {summary_csv_path} not found. Please run 'ステップ3: 空間的傾向の数値分析' first.\n")
+            return
+        cmd = [sys.executable, 'identify_spatial_factors.py', '--summary_csv_path', summary_csv_path, '--db_path', self.db_path.get(), '--output_dir', output_dir]
+        self.run_command(cmd)
+
+    def run_generate_factor_map(self):
+        output_dir = "./hierarchical_analysis_results"
+        analysis_csv_path = os.path.join(output_dir, 'spatial_factor_analysis.csv')
+        output_md_path = "./spatial_factor_map.md"
+        if not os.path.exists(analysis_csv_path):
+            self.log_message(f"Error: {analysis_csv_path} not found. Please run 'ステップ4: 空間的傾向因子の特定' first.\n")
+            return
+        cmd = [sys.executable, 'generate_factor_map.py', '--analysis_csv_path', analysis_csv_path, '--output_md_path', output_md_path]
         self.run_command(cmd)
 
     def run_analysis(self):
@@ -380,6 +434,19 @@ class App(tk.Tk):
                         self.log_message(f"\n--- Spatial Analysis Insights ---\n{f.read()}\n---------------------------------\n")
                 else:
                     self.log_message("\nWarning: Spatial analysis insights Markdown file not found.\n")
+            
+            # Enable next button in spatial analysis pipeline if current step is successful
+            if "ssim_hierarchical_analyzer.py" in cmd and process.returncode == 0:
+                self.after(0, lambda: self.visualize_distribution_button.config(state='normal'))
+            
+            if "visualize_hierarchical_distribution.py" in cmd and process.returncode == 0:
+                self.after(0, lambda: self.analyze_tendency_button.config(state='normal'))
+            
+            if "analyze_spatial_tendency.py" in cmd and process.returncode == 0:
+                self.after(0, lambda: self.identify_factors_button.config(state='normal'))
+            
+            if "identify_spatial_factors.py" in cmd and process.returncode == 0:
+                self.after(0, lambda: self.generate_factor_map_button.config(state='normal'))
         except Exception as e:
             self.log_message(f"\nError executing command: {e}\n")
         finally:
@@ -395,7 +462,6 @@ class App(tk.Tk):
 
     def enable_buttons(self):
         self.import_button.config(state='normal')
-        self.hierarchical_analysis_button.config(state='normal')
         self.analyze_button.config(state='normal')
         self.pdp_threshold_button.config(state='normal')
         self.anomaly_button.config(state='normal')
@@ -404,6 +470,12 @@ class App(tk.Tk):
         self.comprehensive_analysis_button.config(state='normal')
         self.find_corr_button.config(state='normal')
         self.find_significant_button.config(state='normal')
+        # Enable the first button in the spatial analysis pipeline
+        self.hierarchical_analysis_button.config(state='normal')
+        self.visualize_distribution_button.config(state='disabled') # Initially disabled
+        self.analyze_tendency_button.config(state='disabled') # Initially disabled
+        self.identify_factors_button.config(state='disabled') # Initially disabled
+        self.generate_factor_map_button.config(state='disabled') # Initially disabled
 
 if __name__ == "__main__":
     app = App()
