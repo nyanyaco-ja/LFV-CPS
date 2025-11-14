@@ -26,6 +26,11 @@ class App(tk.Tk):
         self.moderate_corr_lower = tk.DoubleVar(value=0.4)
         self.moderate_corr_upper = tk.DoubleVar(value=0.7)
 
+        # Spatial Analysis Output Directory Variables
+        self.hierarchical_output_base_dir = "hierarchical_analysis_results"
+        self.current_hierarchical_output_dir = None
+        self.spatial_output_dir_var = tk.StringVar() # New variable for user-specified output dir
+
         # --- Widgets ---
         input_frame = tk.Frame(self, padx=10, pady=10)
         input_frame.pack(fill='x', side='top')
@@ -110,6 +115,13 @@ class App(tk.Tk):
         spatial_factor_frame = tk.LabelFrame(self, text="空間法則の因子特定分析", padx=10, pady=10)
         spatial_factor_frame.pack(fill='x', side='top', padx=10, pady=5)
 
+        # Spatial Analysis Output Directory Selection
+        spatial_output_dir_frame = tk.Frame(spatial_factor_frame)
+        spatial_output_dir_frame.pack(fill='x', pady=2)
+        tk.Label(spatial_output_dir_frame, text="出力ディレクトリ:").pack(side='left', padx=5)
+        tk.Entry(spatial_output_dir_frame, textvariable=self.spatial_output_dir_var, width=60).pack(side='left', expand=True, fill='x')
+        tk.Button(spatial_output_dir_frame, text="参照...", command=self.browse_spatial_output_dir).pack(side='left', padx=5)
+
         self.hierarchical_analysis_button = tk.Button(spatial_factor_frame, text="ステップ1: 階層分析とヒートマップ生成", command=self.run_hierarchical_analysis, width=35, height=2)
         self.hierarchical_analysis_button.pack(side='left', padx=5, pady=2)
 
@@ -156,18 +168,35 @@ class App(tk.Tk):
         if path:
             self.integrated_csv.set(path)
 
+    def browse_spatial_output_dir(self):
+        path = filedialog.askdirectory(title="空間分析結果の出力ディレクトリを選択")
+        if path:
+            self.spatial_output_dir_var.set(path)
+
     def run_import(self):
         cmd = [sys.executable, 'cli.py', 'import', '--local_root_dir', self.local_dir.get(), '--global_csv_path', self.global_csv.get(), '--db_path', self.db_path.get()]
         self.run_command(cmd)
 
     def run_hierarchical_analysis(self):
-        output_dir = "./hierarchical_analysis_results"
-        os.makedirs(output_dir, exist_ok=True)
-        cmd = [sys.executable, 'ssim_hierarchical_analyzer.py', '--db_path', self.db_path.get(), '--output_dir', output_dir]
+        user_specified_dir = self.spatial_output_dir_var.get().strip()
+        
+        if user_specified_dir:
+            self.current_hierarchical_output_dir = user_specified_dir
+            self.log_message(f"空間分析結果は指定されたディレクトリに保存されます: {self.current_hierarchical_output_dir}/\n")
+        else:
+            timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+            self.current_hierarchical_output_dir = os.path.join(self.hierarchical_output_base_dir, f"{self.hierarchical_output_base_dir}_{timestamp}")
+            self.log_message(f"空間分析結果は自動生成されたディレクトリに保存されます: {self.current_hierarchical_output_dir}/\n")
+        
+        os.makedirs(self.current_hierarchical_output_dir, exist_ok=True)
+        cmd = [sys.executable, 'ssim_hierarchical_analyzer.py', '--db_path', self.db_path.get(), '--output_dir', self.current_hierarchical_output_dir]
         self.run_command(cmd)
 
     def run_visualize_hierarchical_distribution(self):
-        output_dir = "./hierarchical_analysis_results"
+        if not self.current_hierarchical_output_dir:
+            self.log_message("Error: Please run 'ステップ1: 階層分析とヒートマップ生成' first.\n")
+            return
+        output_dir = self.current_hierarchical_output_dir
         csv_path = os.path.join(output_dir, 'ssim_hierarchical_distribution.csv')
         if not os.path.exists(csv_path):
             self.log_message(f"Error: {csv_path} not found. Please run 'ステップ1: 階層分析とヒートマップ生成' first.\n")
@@ -176,7 +205,10 @@ class App(tk.Tk):
         self.run_command(cmd)
 
     def run_analyze_spatial_tendency(self):
-        output_dir = "./hierarchical_analysis_results"
+        if not self.current_hierarchical_output_dir:
+            self.log_message("Error: Please run 'ステップ1: 階層分析とヒートマップ生成' first.\n")
+            return
+        output_dir = self.current_hierarchical_output_dir
         csv_path = os.path.join(output_dir, 'ssim_hierarchical_distribution.csv')
         if not os.path.exists(csv_path):
             self.log_message(f"Error: {csv_path} not found. Please run 'ステップ1: 階層分析とヒートマップ生成' first.\n")
@@ -185,7 +217,10 @@ class App(tk.Tk):
         self.run_command(cmd)
 
     def run_identify_spatial_factors(self):
-        output_dir = "./hierarchical_analysis_results"
+        if not self.current_hierarchical_output_dir:
+            self.log_message("Error: Please run 'ステップ1: 階層分析とヒートマップ生成' first.\n")
+            return
+        output_dir = self.current_hierarchical_output_dir
         summary_csv_path = os.path.join(output_dir, 'spatial_tendency_summary.csv')
         if not os.path.exists(summary_csv_path):
             self.log_message(f"Error: {summary_csv_path} not found. Please run 'ステップ3: 空間的傾向の数値分析' first.\n")
@@ -194,9 +229,12 @@ class App(tk.Tk):
         self.run_command(cmd)
 
     def run_generate_factor_map(self):
-        output_dir = "./hierarchical_analysis_results"
+        if not self.current_hierarchical_output_dir:
+            self.log_message("Error: Please run 'ステップ1: 階層分析とヒートマップ生成' first.\n")
+            return
+        output_dir = self.current_hierarchical_output_dir
         analysis_csv_path = os.path.join(output_dir, 'spatial_factor_analysis.csv')
-        output_md_path = "./spatial_factor_map.md"
+        output_md_path = os.path.join(output_dir, 'spatial_factor_map.md') # Changed to be inside the output_dir
         if not os.path.exists(analysis_csv_path):
             self.log_message(f"Error: {analysis_csv_path} not found. Please run 'ステップ4: 空間的傾向因子の特定' first.\n")
             return
