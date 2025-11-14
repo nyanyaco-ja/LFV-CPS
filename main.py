@@ -7,11 +7,274 @@ import sys
 import glob
 import datetime
 
+class AnalysisModel:
+    def __init__(self, log_callback):
+        self.log_message = log_callback
+        # Model-specific variables and state can go here
+        self.db_path = None # Will be set by the GUI
+        self.local_dir = None
+        self.global_csv = None
+        self.p_value_threshold = None
+        self.ranking_csv_path = None
+        self.feature_data_path = None
+        self.integrated_csv = None
+        self.strong_corr_threshold = None
+        self.moderate_corr_lower = None
+        self.moderate_corr_upper = None
+        self.hierarchical_output_base_dir = "hierarchical_analysis_results"
+        self.current_hierarchical_output_dir = None
+        self.comprehensive_analysis_dir = None # For comprehensive analysis
+        self.latest_analysis_dir = None # To store the latest analysis directory for spatial analysis
+
+    def set_parameters(self, params):
+        # Update model parameters from GUI
+        self.db_path = params.get('db_path')
+        self.local_dir = params.get('local_dir')
+        self.global_csv = params.get('global_csv')
+        self.p_value_threshold = params.get('p_value_threshold')
+        self.ranking_csv_path = params.get('ranking_csv_path')
+        self.feature_data_path = params.get('feature_data_path')
+        self.integrated_csv = params.get('integrated_csv')
+        self.strong_corr_threshold = params.get('strong_corr_threshold')
+        self.moderate_corr_lower = params.get('moderate_corr_lower')
+        self.moderate_corr_upper = params.get('moderate_corr_upper')
+        self.comprehensive_analysis_dir = params.get('comprehensive_analysis_dir')
+        self.current_hierarchical_output_dir = params.get('current_hierarchical_output_dir', self.current_hierarchical_output_dir)
+
+    def _run_command_internal(self, cmd):
+        self.log_message(f"Running command: {' '.join(cmd)}\n")
+        print(f"DEBUG: Running command: {' '.join(cmd)}\n") # デバッグ用
+        try:
+            env = os.environ.copy()
+            env['PYTHONIOENCODING'] = 'utf-8'
+            creation_flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
+            process = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding='utf-8', creationflags=creation_flags, env=env)
+            output_lines = []
+            for line in iter(process.stdout.readline, ''):
+                self.log_message(line)
+                print(f"DEBUG: {line}", end='') # デバッグ用
+                output_lines.append(line)
+            process.stdout.close()
+            process.wait()
+            return process.returncode, output_lines
+        except Exception as e:
+            self.log_message(f"\nError executing command: {e}\n")
+            print(f"DEBUG: Error executing command: {e}\n") # デバッグ用
+            return 1, []
+
+    def run_import_analysis(self):
+        cmd = [sys.executable, 'cli.py', 'import', '--local_root_dir', self.local_dir, '--global_csv_path', self.global_csv, '--db_path', self.db_path]
+        return self._run_command_internal(cmd)
+
+    def run_main_analysis(self):
+        cmd = [sys.executable, 'cli.py', 'analyze', '--db_path', self.db_path, '--output_csv', 'LFV_Proof_Summary.csv']
+        return self._run_command_internal(cmd)
+
+    def run_pdp_threshold_analysis_model(self):
+        list_of_dirs = glob.glob('analysis_results_*/')
+        if not list_of_dirs:
+            self.log_message("Error: No analysis results directories found. Please run 'Run Analysis' first.\n")
+            return 1, []
+        latest_analysis_dir = max(list_of_dirs, key=os.path.getmtime)
+        
+        model_dirs = glob.glob(os.path.join(latest_analysis_dir, 'model_*'))
+        if not model_dirs:
+            self.log_message(f"Error: No model directories (e.g., 'model_model3') found in {latest_analysis_dir}.\n")
+            return 1, []
+        
+        target_model_dir = model_dirs[0]
+        self.log_message(f"Found model directory to analyze: {os.path.basename(target_model_dir)}\n")
+
+        pdp_csv_dir = os.path.join(target_model_dir, 'pdp_plots')
+        if not os.path.exists(pdp_csv_dir):
+            self.log_message(f"Error: PDP CSV directory not found: {pdp_csv_dir}. Please ensure analysis ran successfully.\n")
+            return 1, []
+        threshold_output_dir = os.path.join(target_model_dir, 'threshold_results')
+        os.makedirs(threshold_output_dir, exist_ok=True)
+        cmd = [sys.executable, 'cli.py', 'pdp_threshold_analyze', '--pdp_csv_dir', pdp_csv_dir, '--output_dir', threshold_output_dir]
+        return self._run_command_internal(cmd)
+
+    def run_feature_ranking_model(self):
+        list_of_dirs = glob.glob('analysis_results_*/')
+        if not list_of_dirs:
+            self.log_message("Error: No analysis results directories found. Please run 'Run Analysis' first.\n")
+            return 1, []
+        latest_analysis_dir = max(list_of_dirs, key=os.path.getmtime)
+
+        model_dirs = glob.glob(os.path.join(latest_analysis_dir, 'model_*'))
+        if not model_dirs:
+            self.log_message(f"Error: No model directories found in {latest_analysis_dir} for feature ranking.\n")
+            return 1, []
+        
+        target_model_dir = model_dirs[0]
+        self.log_message(f"Using model directory for ranking: {os.path.basename(target_model_dir)}\n")
+
+        cmd = [sys.executable, 'cli.py', 'rank_features', '--base_analysis_dir', target_model_dir]
+        if self.p_value_threshold is not None and self.p_value_threshold >= 0 and self.p_value_threshold <= 1:
+            cmd.extend(['--p_value_threshold', str(self.p_value_threshold)])
+        return self._run_command_internal(cmd)
+
+    def run_anomaly_detection_model(self):
+        if not self.ranking_csv_path or not self.feature_data_path:
+            self.log_message("Error: Please select both Feature Ranking and Feature Data CSVs.\n")
+            return 1, []
+        list_of_dirs = glob.glob('analysis_results_*/')
+        if not list_of_dirs:
+            self.log_message("Error: No analysis results directories found. Please run 'Run Analysis' first.\n")
+            return 1, []
+        latest_analysis_dir = max(list_of_dirs, key=os.path.getmtime)
+        anomaly_output_dir = os.path.join(latest_analysis_dir, 'anomaly_results')
+        os.makedirs(anomaly_output_dir, exist_ok=True)
+        timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+        output_csv_name = os.path.join(anomaly_output_dir, f"anomaly_results_{timestamp}.csv")
+        cmd = [sys.executable, 'cli.py', 'detect_anomalies', '--ranking_csv_path', self.ranking_csv_path, '--feature_data_path', self.feature_data_path, '--output_csv', output_csv_name]
+        return self._run_command_internal(cmd)
+
+    def run_spatial_analysis_model(self):
+        list_of_dirs = glob.glob('analysis_results_*/')
+        if not list_of_dirs:
+            self.log_message("Error: No analysis results directories found. Please run 'Run Analysis' first.\n")
+            return 1, []
+        latest_analysis_dir = max(list_of_dirs, key=os.path.getmtime)
+        cmd = [sys.executable, 'cli.py', 'spatial-analysis', '--db_path', self.db_path, '--output_dir', latest_analysis_dir]
+        return self._run_command_internal(cmd)
+
+    def run_visualize_insights_model(self):
+        if not self.integrated_csv:
+            self.log_message("Error: Please select an 'Integrated CSV for Viz' first.\n")
+            return 1, []
+        output_dir = os.path.join(os.path.dirname(self.integrated_csv), 'spatial_insight_plots')
+        cmd = [
+            sys.executable, 'visualize_spatial_insights.py',
+            '--integrated_csv', self.integrated_csv,
+            '--output_dir', output_dir,
+            '--strong_threshold', str(self.strong_corr_threshold),
+            '--moderate_lower', str(self.moderate_corr_lower),
+            '--moderate_upper', str(self.moderate_corr_upper)
+        ]
+        return self._run_command_internal(cmd)
+
+    def run_find_correlations_model(self):
+        if not self.integrated_csv:
+            self.log_message("Error: Please select an 'Integrated CSV for Viz' first.\n")
+            return 1, []
+        venv_python_executable = os.path.join(os.path.dirname(sys.executable), '..', 'python.exe')
+        if not os.path.exists(venv_python_executable):
+             venv_python_executable = sys.executable
+        cmd = [venv_python_executable, 'find_strong_correlations.py', '--integrated_csv', self.integrated_csv]
+        return self._run_command_internal(cmd)
+
+    def run_comprehensive_multivariate_analysis_model(self):
+        base_dir = self.comprehensive_analysis_dir
+
+        if base_dir and os.path.isdir(base_dir):
+            latest_analysis_dir = base_dir
+            self.log_message(f"Info: Using user-selected analysis directory: {latest_analysis_dir}\n")
+        else:
+            self.log_message("Info: No directory selected. Searching for the latest analysis directory...\n")
+            list_of_dirs = glob.glob('analysis_results_*/')
+            if not list_of_dirs:
+                self.log_message("Error: No analysis results directories found. Please run 'Run Analysis' first.\n")
+                return 1, []
+            latest_analysis_dir = max(list_of_dirs, key=os.path.getmtime)
+            self.log_message(f"Info: Automatically selected the latest analysis directory: {latest_analysis_dir}\n")
+
+        cmd = [
+            sys.executable, 'run_comprehensive_multivariate_analysis.py',
+            '--base_analysis_dir', latest_analysis_dir,
+            '--db_path', self.db_path
+        ]
+        return self._run_command_internal(cmd)
+
+    def run_find_significant_regressions_model(self):
+        selected_dir = self.comprehensive_analysis_dir
+        
+        cmd = [sys.executable, 'extract_significant_factors.py']
+        
+        if selected_dir and os.path.isdir(selected_dir):
+            cmd.extend(['--base_analysis_dir', selected_dir])
+            self.log_message(f"Info: Using selected directory for significant factor extraction: {selected_dir}\n")
+        else:
+            self.log_message("Info: No specific directory selected for significant factor extraction. 'extract_significant_factors.py' will automatically find the latest.\n")
+
+        return self._run_command_internal(cmd)
+
+    def run_hierarchical_analysis_model(self, user_specified_dir):
+        timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+        
+        if user_specified_dir:
+            self.current_hierarchical_output_dir = os.path.join(user_specified_dir, f"{self.hierarchical_output_base_dir}_{timestamp}")
+            self.log_message(f"空間分析結果は指定されたディレクトリ内にタイムスタンプ付きで保存されます: {self.current_hierarchical_output_dir}/\n")
+        else:
+            self.current_hierarchical_output_dir = f"{self.hierarchical_output_base_dir}_{timestamp}"
+            self.log_message(f"空間分析結果は自動生成されたディレクトリに保存されます: {self.current_hierarchical_output_dir}/\n")
+        
+        os.makedirs(self.current_hierarchical_output_dir, exist_ok=True)
+        cmd = [sys.executable, 'ssim_hierarchical_analyzer.py', '--db_path', self.db_path, '--output_dir', self.current_hierarchical_output_dir]
+        return self._run_command_internal(cmd)
+
+    def run_visualize_hierarchical_distribution_model(self):
+        if not self.current_hierarchical_output_dir:
+            self.log_message("Error: Please run 'ステップ1: 階層分析とヒートマップ生成' first.\n")
+            return 1, []
+        output_dir = self.current_hierarchical_output_dir
+        csv_path = os.path.join(output_dir, 'ssim_hierarchical_distribution.csv')
+        if not os.path.exists(csv_path):
+            self.log_message(f"Error: {csv_path} not found. Please run 'ステップ1: 階層分析とヒートマップ生成' first.\n")
+            return 1, []
+        cmd = [sys.executable, 'visualize_hierarchical_distribution.py', '--csv_path', csv_path, '--output_dir', output_dir]
+        return self._run_command_internal(cmd)
+
+    def run_analyze_spatial_tendency_model(self):
+        if not self.current_hierarchical_output_dir:
+            self.log_message("Error: Please run 'ステップ1: 階層分析とヒートマップ生成' first.\n")
+            return 1, []
+        output_dir = self.current_hierarchical_output_dir
+        csv_path = os.path.join(output_dir, 'ssim_hierarchical_distribution.csv')
+        if not os.path.exists(csv_path):
+            self.log_message(f"Error: {csv_path} not found. Please run 'ステップ1: 階層分析とヒートマップ生成' first.\n")
+            return 1, []
+        cmd = [sys.executable, 'analyze_spatial_tendency.py', '--csv_path', csv_path, '--output_dir', output_dir]
+        return self._run_command_internal(cmd)
+
+    def run_identify_spatial_factors_model(self):
+        if not self.current_hierarchical_output_dir:
+            self.log_message("Error: Please run 'ステップ1: 階層分析とヒートマップ生成' first.\n")
+            return 1, []
+        output_dir = self.current_hierarchical_output_dir
+        summary_csv_path = os.path.join(output_dir, 'spatial_tendency_summary.csv')
+        if not os.path.exists(summary_csv_path):
+            self.log_message(f"Error: {summary_csv_path} not found. Please run 'ステップ3: 空間的傾向の数値分析' first.\n")
+            return 1, []
+        cmd = [sys.executable, 'identify_spatial_factors.py', '--summary_csv_path', summary_csv_path, '--db_path', self.db_path, '--output_dir', output_dir]
+        return self._run_command_internal(cmd)
+
+    def run_generate_factor_map_model(self):
+        if not self.current_hierarchical_output_dir:
+            self.log_message("Error: Please run 'ステップ1: 階層分析とヒートマップ生成' first.\n")
+            return 1, []
+        output_dir = self.current_hierarchical_output_dir
+        analysis_csv_path = os.path.join(output_dir, 'spatial_factor_analysis.csv')
+        output_md_path = os.path.join(output_dir, 'spatial_factor_map.md')
+        if not os.path.exists(analysis_csv_path):
+            self.log_message(f"Error: {analysis_csv_path} not found. Please run 'ステップ4: 空間的傾向因子の特定' first.\n")
+            return 1, []
+        cmd = [sys.executable, 'generate_factor_map.py', '--analysis_csv_path', analysis_csv_path, '--output_md_path', output_md_path]
+        return self._run_command_internal(cmd)
+
+    def get_current_hierarchical_output_dir(self):
+        return self.current_hierarchical_output_dir
+
+
+
 class App(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title("LFV-CPS: AI Forgery Proof System")
         self.geometry("800x800")
+
+        # --- Model Instance ---
+        self.model = AnalysisModel(self.log_message)
 
         # --- Variables ---
         self.local_dir = tk.StringVar()
@@ -30,10 +293,10 @@ class App(tk.Tk):
         self.hierarchical_output_base_dir = "hierarchical_analysis_results"
         self.current_hierarchical_output_dir = None
         self.spatial_output_dir_var = tk.StringVar() # New variable for user-specified output dir
+        self.comprehensive_analysis_dir_var = tk.StringVar() # For comprehensive analysis selection
 
         # --- Widgets ---
         input_frame = tk.Frame(self, padx=10, pady=10)
-        input_frame.pack(fill='x', side='top')
 
         # ... (existing input fields up to row 5)
         tk.Label(input_frame, text="Local CSV Root Dir:").grid(row=0, column=0, sticky='w', padx=5, pady=2)
@@ -75,7 +338,6 @@ class App(tk.Tk):
 
         # Frame for main analysis buttons
         main_analysis_frame = tk.LabelFrame(self, text="主要分析ステップ", padx=10, pady=10)
-        main_analysis_frame.pack(fill='x', side='top', padx=10, pady=5)
 
         # Row 1: Steps 1-4
         self.import_button = tk.Button(main_analysis_frame, text="1. Run Data Import", command=self.run_import, width=25, height=2)
@@ -116,7 +378,6 @@ class App(tk.Tk):
 
         # --- Debug/Auxiliary Functions ---
         debug_frame = tk.LabelFrame(self, text="デバッグ/補助機能", padx=10, pady=10)
-        debug_frame.pack(fill='x', side='top', padx=10, pady=5)
 
         self.find_corr_button = tk.Button(debug_frame, text="Find Correlations (Debug)", command=self.run_find_correlations, width=25, height=2, bg="orange")
         self.find_corr_button.grid(row=0, column=0, padx=5, pady=2, sticky='ew')
@@ -129,7 +390,6 @@ class App(tk.Tk):
 
         # --- Spatial Factor Identification Analysis Section ---
         spatial_factor_frame = tk.LabelFrame(self, text="空間法則の因子特定分析", padx=10, pady=10)
-        spatial_factor_frame.pack(fill='x', side='top', padx=10, pady=5)
 
         # Spatial Analysis Output Directory Selection
         spatial_output_dir_frame = tk.Frame(spatial_factor_frame)
@@ -159,9 +419,31 @@ class App(tk.Tk):
 
         # Frame for output
         output_frame = tk.Frame(self, padx=10, pady=10)
-        output_frame.pack(fill='both', expand=True)
         self.output_text = scrolledtext.ScrolledText(output_frame, wrap=tk.WORD, state='disabled')
         self.output_text.pack(fill='both', expand=True)
+
+        # Configure grid weights for resizing
+        # Left column (column 0) for input, analysis, debug, spatial frames
+        self.grid_columnconfigure(0, weight=1) # Left column expands horizontally
+        # Right column (column 1) for output_frame
+        self.grid_columnconfigure(1, weight=1) # Right column expands horizontally
+
+        # Configure row weights for resizing in the left column
+        # All rows in the left column should expand equally to fill vertical space
+        self.grid_rowconfigure(0, weight=1) # input_frame
+        self.grid_rowconfigure(1, weight=1) # main_analysis_frame
+        self.grid_rowconfigure(2, weight=1) # debug_frame
+        self.grid_rowconfigure(3, weight=1) # spatial_factor_frame
+        # output_frame spans all rows in column 1, its vertical expansion is handled by column 1's weight and sticky
+
+        # Place frames using grid
+        input_frame.grid(row=0, column=0, sticky='nsew', padx=5, pady=5)
+        main_analysis_frame.grid(row=1, column=0, sticky='nsew', padx=5, pady=5)
+        debug_frame.grid(row=2, column=0, sticky='nsew', padx=5, pady=5)
+        spatial_factor_frame.grid(row=3, column=0, sticky='nsew', padx=5, pady=5)
+        
+        # Place output_frame in the right column, spanning all rows
+        output_frame.grid(row=0, column=1, rowspan=4, sticky='nsew', padx=5, pady=5)
 
     def browse_local_dir(self):
         path = filedialog.askdirectory(title="Select Local CSV Root Directory")
@@ -194,203 +476,141 @@ class App(tk.Tk):
             self.spatial_output_dir_var.set(path)
 
     def run_import(self):
-        cmd = [sys.executable, 'cli.py', 'import', '--local_root_dir', self.local_dir.get(), '--global_csv_path', self.global_csv.get(), '--db_path', self.db_path.get()]
-        self.run_command(cmd)
+        # Pass parameters to model
+        self.model.set_parameters({
+            'local_dir': self.local_dir.get(),
+            'global_csv': self.global_csv.get(),
+            'db_path': self.db_path.get()
+        })
+        self.run_command_in_thread(self.model.run_import_analysis)
 
     def run_hierarchical_analysis(self):
+        self.model.set_parameters({
+            'db_path': self.db_path.get()
+        })
         user_specified_dir = self.spatial_output_dir_var.get().strip()
-        timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-        
-        if user_specified_dir:
-            # User specified a directory: create a timestamped subfolder within it
-            self.current_hierarchical_output_dir = os.path.join(user_specified_dir, f"{self.hierarchical_output_base_dir}_{timestamp}")
-            self.log_message(f"空間分析結果は指定されたディレクトリ内にタイムスタンプ付きで保存されます: {self.current_hierarchical_output_dir}/\n")
-        else:
-            # No directory specified: create a timestamped directory at the top level
-            self.current_hierarchical_output_dir = f"{self.hierarchical_output_base_dir}_{timestamp}"
-            self.log_message(f"空間分析結果は自動生成されたディレクトリに保存されます: {self.current_hierarchical_output_dir}/\n")
-        
-        os.makedirs(self.current_hierarchical_output_dir, exist_ok=True)
-        cmd = [sys.executable, 'ssim_hierarchical_analyzer.py', '--db_path', self.db_path.get(), '--output_dir', self.current_hierarchical_output_dir]
-        self.run_command(cmd)
+        self.run_command_in_thread(lambda: self.model.run_hierarchical_analysis_model(user_specified_dir),
+                                   on_success=lambda rc, ol: self.after(0, self._handle_hierarchical_analysis_success))
 
     def run_visualize_hierarchical_distribution(self):
-        if not self.current_hierarchical_output_dir:
-            self.log_message("Error: Please run 'ステップ1: 階層分析とヒートマップ生成' first.\n")
-            return
-        output_dir = self.current_hierarchical_output_dir
-        csv_path = os.path.join(output_dir, 'ssim_hierarchical_distribution.csv')
-        if not os.path.exists(csv_path):
-            self.log_message(f"Error: {csv_path} not found. Please run 'ステップ1: 階層分析とヒートマップ生成' first.\n")
-            return
-        cmd = [sys.executable, 'visualize_hierarchical_distribution.py', '--csv_path', csv_path, '--output_dir', output_dir]
-        self.run_command(cmd)
+        self.model.set_parameters({
+            'current_hierarchical_output_dir': self.current_hierarchical_output_dir
+        })
+        self.run_command_in_thread(self.model.run_visualize_hierarchical_distribution_model,
+                                   on_success=lambda rc, ol: self.after(0, lambda: self.analyze_tendency_button.config(state='normal')))
 
     def run_analyze_spatial_tendency(self):
-        if not self.current_hierarchical_output_dir:
-            self.log_message("Error: Please run 'ステップ1: 階層分析とヒートマップ生成' first.\n")
-            return
-        output_dir = self.current_hierarchical_output_dir
-        csv_path = os.path.join(output_dir, 'ssim_hierarchical_distribution.csv')
-        if not os.path.exists(csv_path):
-            self.log_message(f"Error: {csv_path} not found. Please run 'ステップ1: 階層分析とヒートマップ生成' first.\n")
-            return
-        cmd = [sys.executable, 'analyze_spatial_tendency.py', '--csv_path', csv_path, '--output_dir', output_dir]
-        self.run_command(cmd)
+        self.model.set_parameters({
+            'current_hierarchical_output_dir': self.current_hierarchical_output_dir
+        })
+        self.run_command_in_thread(self.model.run_analyze_spatial_tendency_model,
+                                   on_success=lambda rc, ol: self.after(0, lambda: self.identify_factors_button.config(state='normal')))
 
     def run_identify_spatial_factors(self):
-        if not self.current_hierarchical_output_dir:
-            self.log_message("Error: Please run 'ステップ1: 階層分析とヒートマップ生成' first.\n")
-            return
-        output_dir = self.current_hierarchical_output_dir
-        summary_csv_path = os.path.join(output_dir, 'spatial_tendency_summary.csv')
-        if not os.path.exists(summary_csv_path):
-            self.log_message(f"Error: {summary_csv_path} not found. Please run 'ステップ3: 空間的傾向の数値分析' first.\n")
-            return
-        cmd = [sys.executable, 'identify_spatial_factors.py', '--summary_csv_path', summary_csv_path, '--db_path', self.db_path.get(), '--output_dir', output_dir]
-        self.run_command(cmd)
+        self.model.set_parameters({
+            'db_path': self.db_path.get(),
+            'current_hierarchical_output_dir': self.current_hierarchical_output_dir
+        })
+        self.run_command_in_thread(self.model.run_identify_spatial_factors_model,
+                                   on_success=lambda rc, ol: self.after(0, lambda: self.generate_factor_map_button.config(state='normal')))
+
+    def _handle_hierarchical_analysis_success(self, returncode, output_lines):
+        if returncode == 0:
+            self.current_hierarchical_output_dir = self.model.get_current_hierarchical_output_dir()
+            self.visualize_distribution_button.config(state='normal')
 
     def run_generate_factor_map(self):
-        if not self.current_hierarchical_output_dir:
-            self.log_message("Error: Please run 'ステップ1: 階層分析とヒートマップ生成' first.\n")
-            return
-        output_dir = self.current_hierarchical_output_dir
-        analysis_csv_path = os.path.join(output_dir, 'spatial_factor_analysis.csv')
-        output_md_path = os.path.join(output_dir, 'spatial_factor_map.md') # Changed to be inside the output_dir
-        if not os.path.exists(analysis_csv_path):
-            self.log_message(f"Error: {analysis_csv_path} not found. Please run 'ステップ4: 空間的傾向因子の特定' first.\n")
-            return
-        cmd = [sys.executable, 'generate_factor_map.py', '--analysis_csv_path', analysis_csv_path, '--output_md_path', output_md_path]
-        self.run_command(cmd)
+        self.model.set_parameters({
+            'current_hierarchical_output_dir': self.current_hierarchical_output_dir
+        })
+        self.run_command_in_thread(self.model.run_generate_factor_map_model)
 
     def run_analysis(self):
-        cmd = [sys.executable, 'cli.py', 'analyze', '--db_path', self.db_path.get(), '--output_csv', 'LFV_Proof_Summary.csv']
-        self.run_command(cmd)
+        self.model.set_parameters({
+            'db_path': self.db_path.get()
+        })
+        self.run_command_in_thread(self.model.run_main_analysis,
+                                   on_success=self._handle_main_analysis_success)
+
+    def _handle_main_analysis_success(self, returncode, output_lines):
+        if returncode == 0:
+            for line in output_lines:
+                if "Successfully extracted and saved global features for anomaly detection to" in line:
+                    path = line.split("to ")[-1].strip()
+                    self.after(0, lambda: self.feature_data_path.set(path))
+                    self.log_message(f"Automatically set Feature Data for Anomaly: {path}\n")
+                    break
 
     def run_pdp_threshold_analysis(self):
-        list_of_dirs = glob.glob('analysis_results_*/')
-        if not list_of_dirs:
-            self.log_message("Error: No analysis results directories found. Please run 'Run Analysis' first.\n")
-            return
-        latest_analysis_dir = max(list_of_dirs, key=os.path.getmtime)
-        
-        # Dynamically find the model directory instead of hardcoding 'model_model3'
-        model_dirs = glob.glob(os.path.join(latest_analysis_dir, 'model_*'))
-        if not model_dirs:
-            self.log_message(f"Error: No model directories (e.g., 'model_model3') found in {latest_analysis_dir}.\n")
-            return
-        
-        # Use the first model directory found. A more robust solution might let the user choose.
-        target_model_dir = model_dirs[0]
-        self.log_message(f"Found model directory to analyze: {os.path.basename(target_model_dir)}\n")
-
-        pdp_csv_dir = os.path.join(target_model_dir, 'pdp_plots')
-        if not os.path.exists(pdp_csv_dir):
-            self.log_message(f"Error: PDP CSV directory not found: {pdp_csv_dir}. Please ensure analysis ran successfully.\n")
-            return
-        threshold_output_dir = os.path.join(target_model_dir, 'threshold_results')
-        os.makedirs(threshold_output_dir, exist_ok=True)
-        cmd = [sys.executable, 'cli.py', 'pdp_threshold_analyze', '--pdp_csv_dir', pdp_csv_dir, '--output_dir', threshold_output_dir]
-        self.run_command(cmd)
+        self.model.set_parameters({
+            'db_path': self.db_path.get()
+        })
+        self.run_command_in_thread(self.model.run_pdp_threshold_analysis_model,
+                                   on_success=lambda rc, ol: self.after(0, self.run_feature_ranking))
 
     def run_feature_ranking(self):
-        # --- Debugging: Check feature_data_path at the start of this step ---
-        self.log_message(f"DEBUG: At the start of run_feature_ranking:\n")
-        self.log_message(f"  > feature_data_path.get(): '{self.feature_data_path.get()}'\n")
-        # --- End Debugging ---
+        self.model.set_parameters({
+            'db_path': self.db_path.get(),
+            'p_value_threshold': self.p_value_threshold.get()
+        })
+        self.run_command_in_thread(self.model.run_feature_ranking_model,
+                                   on_success=self._handle_feature_ranking_success)
 
-        list_of_dirs = glob.glob('analysis_results_*/')
-        if not list_of_dirs:
-            self.log_message("Error: No analysis results directories found. Please run 'Run Analysis' first.\n")
-            return
-        latest_analysis_dir = max(list_of_dirs, key=os.path.getmtime)
-
-        # Dynamically find the model directory to pass to the ranker
-        model_dirs = glob.glob(os.path.join(latest_analysis_dir, 'model_*'))
-        if not model_dirs:
-            self.log_message(f"Error: No model directories found in {latest_analysis_dir} for feature ranking.\n")
-            return
-        
-        # Use the first found model directory
-        target_model_dir = model_dirs[0]
-        self.log_message(f"Using model directory for ranking: {os.path.basename(target_model_dir)}\n")
-
-        cmd = [sys.executable, 'cli.py', 'rank_features', '--base_analysis_dir', target_model_dir]
-        try:
-            p_val = self.p_value_threshold.get()
-            if p_val is not None and p_val >= 0 and p_val <= 1:
-                cmd.extend(['--p_value_threshold', str(p_val)])
-        except tk.TclError:
-            self.log_message("Warning: Invalid p-value threshold. Using default (no filtering).\n")
-        self.run_command(cmd)
+    def _handle_feature_ranking_success(self, returncode, output_lines):
+        if returncode == 0:
+            for line in output_lines:
+                if "Feature ranking table saved to" in line:
+                    path = line.split("to ")[-1].strip()
+                    self.after(0, lambda: self.ranking_csv_path.set(path))
+                    self.log_message(f"Automatically set Ranking CSV for Anomaly: {path}\n")
+                    break
 
     def run_anomaly_detection(self):
-        ranking_csv = self.ranking_csv_path.get()
-        feature_data_csv = self.feature_data_path.get()
-
-        # --- Debugging: Check the values right before the check ---
-        self.log_message(f"DEBUG: In run_anomaly_detection:\n")
-        self.log_message(f"  > ranking_csv_path.get(): '{ranking_csv}'\n")
-        self.log_message(f"  > feature_data_path.get(): '{feature_data_csv}'\n")
-        # --- End Debugging ---
-
-        if not ranking_csv or not feature_data_csv:
-            self.log_message("Error: Please select both Feature Ranking and Feature Data CSVs.\n")
-            return
-        list_of_dirs = glob.glob('analysis_results_*/')
-        if not list_of_dirs:
-            self.log_message("Error: No analysis results directories found.\n")
-            return
-        latest_analysis_dir = max(list_of_dirs, key=os.path.getmtime)
-        anomaly_output_dir = os.path.join(latest_analysis_dir, 'anomaly_results')
-        os.makedirs(anomaly_output_dir, exist_ok=True)
-        timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-        output_csv_name = os.path.join(anomaly_output_dir, f"anomaly_results_{timestamp}.csv")
-        cmd = [sys.executable, 'cli.py', 'detect_anomalies', '--ranking_csv_path', ranking_csv, '--feature_data_path', feature_data_csv, '--output_csv', output_csv_name]
-        self.run_command(cmd)
+        self.model.set_parameters({
+            'ranking_csv_path': self.ranking_csv_path.get(),
+            'feature_data_path': self.feature_data_path.get()
+        })
+        self.run_command_in_thread(self.model.run_anomaly_detection_model)
 
     def run_spatial_analysis(self):
-        list_of_dirs = glob.glob('analysis_results_*/')
-        if not list_of_dirs:
-            self.log_message("Error: No analysis results directories found.\n")
-            return
-        latest_analysis_dir = max(list_of_dirs, key=os.path.getmtime)
-        cmd = [sys.executable, 'cli.py', 'spatial-analysis', '--db_path', self.db_path.get(), '--output_dir', latest_analysis_dir]
-        self.run_command(cmd, analysis_dir=latest_analysis_dir)
+        self.model.set_parameters({
+            'db_path': self.db_path.get()
+        })
+        self.run_command_in_thread(self.model.run_spatial_analysis_model,
+                                   on_success=self._handle_spatial_analysis_success)
+
+    def _handle_spatial_analysis_success(self, returncode, output_lines):
+        if returncode == 0:
+            # Extract analysis_dir from output_lines if needed, or pass it from model
+            # For now, assume model updates its internal state or returns it
+            list_of_dirs = glob.glob('analysis_results_*/')
+            if list_of_dirs:
+                latest_analysis_dir = max(list_of_dirs, key=os.path.getmtime)
+                insights_md_path = os.path.join(latest_analysis_dir, 'spatial_analysis_insights.md')
+                integrated_csv_path = os.path.join(latest_analysis_dir, 'integrated_analysis_results.csv')
+                self.log_message(f"\nSpatial Analysis Results:\n  Insights: {insights_md_path}\n  Integrated Data: {integrated_csv_path}")
+                self.after(0, lambda: self.integrated_csv.set(integrated_csv_path))
+                self.log_message(f"Automatically set Integrated CSV for Viz: {integrated_csv_path}\n")
+                if os.path.exists(insights_md_path):
+                    with open(insights_md_path, 'r', encoding='utf-8') as f:
+                        self.log_message(f"\n--- Spatial Analysis Insights ---\n{f.read()}\n---------------------------------\n")
+                else:
+                    self.log_message("\nWarning: Spatial analysis insights Markdown file not found.\n")
 
     def run_visualize_insights(self):
-        integrated_csv = self.integrated_csv.get()
-        if not integrated_csv:
-            self.log_message("Error: Please select an 'Integrated CSV for Viz' first.\n")
-            return
-        output_dir = os.path.join(os.path.dirname(integrated_csv), 'spatial_insight_plots')
-        try:
-            strong_thresh = self.strong_corr_threshold.get()
-            mod_lower = self.moderate_corr_lower.get()
-            mod_upper = self.moderate_corr_upper.get()
-        except tk.TclError:
-            self.log_message("Error: Invalid threshold value. Please enter a valid number.\n")
-            return
-        cmd = [
-            sys.executable, 'visualize_spatial_insights.py',
-            '--integrated_csv', integrated_csv,
-            '--output_dir', output_dir,
-            '--strong_threshold', str(strong_thresh),
-            '--moderate_lower', str(mod_lower),
-            '--moderate_upper', str(mod_upper)
-        ]
-        self.run_command(cmd)
+        self.model.set_parameters({
+            'integrated_csv': self.integrated_csv.get(),
+            'strong_corr_threshold': self.strong_corr_threshold.get(),
+            'moderate_corr_lower': self.moderate_corr_lower.get(),
+            'moderate_corr_upper': self.moderate_corr_upper.get()
+        })
+        self.run_command_in_thread(self.model.run_visualize_insights_model)
 
     def run_find_correlations(self):
-        integrated_csv = self.integrated_csv.get()
-        if not integrated_csv:
-            self.log_message("Error: Please select an 'Integrated CSV for Viz' first.\n")
-            return
-        venv_python_executable = os.path.join(os.path.dirname(sys.executable), '..', 'python.exe')
-        if not os.path.exists(venv_python_executable):
-             venv_python_executable = sys.executable
-        cmd = [venv_python_executable, 'find_strong_correlations.py', '--integrated_csv', integrated_csv]
-        self.run_command(cmd)
+        self.model.set_parameters({
+            'integrated_csv': self.integrated_csv.get()
+        })
+        self.run_command_in_thread(self.model.run_find_correlations_model)
 
     def select_comprehensive_analysis_dir(self):
         """Opens a dialog to select an analysis directory."""
@@ -404,97 +624,38 @@ class App(tk.Tk):
             self.comprehensive_analysis_dir_var.set(os.path.normpath(directory_path))
 
     def run_comprehensive_multivariate_analysis_gui(self):
-        """Runs the comprehensive multivariate analysis script."""
-        base_dir = self.comprehensive_analysis_dir_var.get()
-
-        if base_dir and os.path.isdir(base_dir):
-            latest_analysis_dir = base_dir
-            self.log_message(f"Info: Using user-selected analysis directory: {latest_analysis_dir}\n")
-        else:
-            self.log_message("Info: No directory selected. Searching for the latest analysis directory...\n")
-            list_of_dirs = glob.glob('analysis_results_*/')
-            if not list_of_dirs:
-                self.log_message("Error: No analysis results directories found. Please run 'Run Analysis' first.\n")
-                return
-            latest_analysis_dir = max(list_of_dirs, key=os.path.getmtime)
-            # Log the selected directory for clarity
-            self.log_message(f"Info: Automatically selected the latest analysis directory: {latest_analysis_dir}\n")
-
-        cmd = [
-            sys.executable, 'run_comprehensive_multivariate_analysis.py',
-            '--base_analysis_dir', latest_analysis_dir,
-            '--db_path', self.db_path.get()
-        ]
-        self.run_command(cmd)
+        self.model.set_parameters({
+            'db_path': self.db_path.get(),
+            'comprehensive_analysis_dir': self.comprehensive_analysis_dir_var.get()
+        })
+        self.run_command_in_thread(self.model.run_comprehensive_multivariate_analysis_model)
 
     def run_find_significant_regressions(self):
-        # Get the directory selected for comprehensive analysis
-        selected_dir = self.comprehensive_analysis_dir_var.get()
-        
-        cmd = [sys.executable, 'extract_significant_factors.py']
-        
-        if selected_dir and os.path.isdir(selected_dir):
-            cmd.extend(['--base_analysis_dir', selected_dir])
-            self.log_message(f"Info: Using selected directory for significant factor extraction: {selected_dir}\n")
-        else:
-            self.log_message("Info: No specific directory selected for significant factor extraction. 'extract_significant_factors.py' will automatically find the latest.\n")
-            # If no directory is selected, extract_significant_factors.py will use its own logic to find the latest.
+        self.model.set_parameters({
+            'comprehensive_analysis_dir': self.comprehensive_analysis_dir_var.get()
+        })
+        self.run_command_in_thread(self.model.run_find_significant_regressions_model)
 
-        self.run_command(cmd)
-
-    def run_command(self, cmd, analysis_dir=None):
-        self.log_message(f"Running command: {' '.join(cmd)}\n")
-        self.import_button.config(state='disabled')
-        self.analyze_button.config(state='disabled')
-        self.pdp_threshold_button.config(state='disabled')
-        self.anomaly_button.config(state='disabled')
-        self.spatial_analysis_button.config(state='disabled')
-        self.visualize_button.config(state='disabled')
-        self.find_corr_button.config(state='disabled')
-        self.find_significant_button.config(state='disabled')
-        thread = threading.Thread(target=self._execute_subprocess, args=(cmd, analysis_dir))
+    def run_command_in_thread(self, command_func, on_success=None, on_error=None):
+        self.log_message(f"Starting command in background...\n")
+        self.disable_buttons()
+        thread = threading.Thread(target=self._execute_model_command, args=(command_func, on_success, on_error))
         thread.start()
 
-    def _execute_subprocess(self, cmd, analysis_dir=None):
+    def _execute_model_command(self, command_func, on_success, on_error):
         try:
-            env = os.environ.copy()
-            env['PYTHONIOENCODING'] = 'utf-8'
-            creation_flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
-            process = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding='utf-8', creationflags=creation_flags, env=env)
-            output_lines = []
-            for line in iter(process.stdout.readline, ''):
-                self.log_message(line)
-                output_lines.append(line)
-            process.stdout.close()
-            process.wait()
-            if "analyze" in cmd and process.returncode == 0:
-                for line in output_lines:
-                    if "Successfully extracted and saved global features for anomaly detection to" in line:
-                        path = line.split("to ")[-1].strip()
-                        self.after(0, lambda: self.feature_data_path.set(path))
-                        self.log_message(f"Automatically set Feature Data for Anomaly: {path}\n")
-                        break
-            if "pdp_threshold_analyze" in cmd and process.returncode == 0:
-                self.after(0, self.run_feature_ranking)
-            if "rank_features" in cmd and process.returncode == 0:
-                for line in output_lines:
-                    if "Feature ranking table saved to" in line:
-                        path = line.split("to ")[-1].strip()
-                        self.after(0, lambda: self.ranking_csv_path.set(path))
-                        self.log_message(f"Automatically set Ranking CSV for Anomaly: {path}\n")
-                        break
-            if "spatial-analysis" in cmd and process.returncode == 0 and analysis_dir:
-                insights_md_path = os.path.join(analysis_dir, 'spatial_analysis_insights.md')
-                integrated_csv_path = os.path.join(analysis_dir, 'integrated_analysis_results.csv')
-                self.log_message(f"\nSpatial Analysis Results:\n  Insights: {insights_md_path}\n  Integrated Data: {integrated_csv_path}")
-                self.after(0, lambda: self.integrated_csv.set(integrated_csv_path))
-                self.log_message(f"Automatically set Integrated CSV for Viz: {integrated_csv_path}\n")
-                if os.path.exists(insights_md_path):
-                    with open(insights_md_path, 'r', encoding='utf-8') as f:
-                        self.log_message(f"\n--- Spatial Analysis Insights ---\n{f.read()}\n---------------------------------\n")
-                else:
-                    self.log_message("\nWarning: Spatial analysis insights Markdown file not found.\n")
-            
+            returncode, output_lines = command_func()
+            if returncode == 0:
+                if on_success:
+                    self.after(0, lambda: on_success(returncode, output_lines))
+            else:
+                if on_error:
+                    self.after(0, lambda: on_error(returncode, output_lines))
+                self.log_message(f"Command failed with exit code {returncode}\n")
+        except Exception as e:
+            self.log_message(f"\nError executing command: {e}\n")
+            if on_error:
+                self.after(0, lambda: on_error(1, []))
         finally:
             self.after(100, self.enable_buttons)
 
@@ -508,6 +669,22 @@ class App(tk.Tk):
 
     def _reset_spatial_pipeline_buttons_state(self):
         self.hierarchical_analysis_button.config(state='normal')
+        self.visualize_distribution_button.config(state='disabled')
+        self.analyze_tendency_button.config(state='disabled')
+        self.identify_factors_button.config(state='disabled')
+        self.generate_factor_map_button.config(state='disabled')
+
+    def disable_buttons(self):
+        self.import_button.config(state='disabled')
+        self.analyze_button.config(state='disabled')
+        self.pdp_threshold_button.config(state='disabled')
+        self.anomaly_button.config(state='disabled')
+        self.spatial_analysis_button.config(state='disabled')
+        self.visualize_button.config(state='disabled')
+        self.comprehensive_analysis_button.config(state='disabled')
+        self.find_corr_button.config(state='disabled')
+        self.find_significant_button.config(state='disabled')
+        self.hierarchical_analysis_button.config(state='disabled')
         self.visualize_distribution_button.config(state='disabled')
         self.analyze_tendency_button.config(state='disabled')
         self.identify_factors_button.config(state='disabled')

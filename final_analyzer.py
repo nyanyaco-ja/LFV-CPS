@@ -516,6 +516,19 @@ def main():
         if not (df_merged['original_width'] == image_width).all() or not (df_merged['original_height'] == image_height).all():
             print("Warning: Images have mixed resolutions. Spatial analysis might be inaccurate.")
 
+    # Calculate distance from center and region for X1 coordinates
+    df_merged['distance_from_center'] = np.sqrt(
+        (df_merged['X1_row'] - image_height / 2)**2 +
+        (df_merged['X1_col'] - image_width / 2)**2
+    )
+    
+    # Define regions based on distance from center
+    max_distance = np.sqrt((image_height / 2)**2 + (image_width / 2)**2)
+    df_merged['region'] = pd.cut(df_merged['distance_from_center'],
+                                bins=[0, max_distance * 0.33, max_distance * 0.66, max_distance],
+                                labels=['center', 'middle', 'outer'],
+                                include_lowest=True)
+
     # Save the df_merged with calculated spatial features to integrated_analysis_results.csv
     # This file is used by subsequent analysis steps (e.g., comprehensive multivariate analysis)
     integrated_analysis_results_path = os.path.join(output_dir, 'integrated_analysis_results.csv')

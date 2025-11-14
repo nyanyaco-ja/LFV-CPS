@@ -122,6 +122,13 @@ def run_comprehensive_multivariate_analysis(base_analysis_dir, db_path, refine_p
             os.makedirs(model_target_output_dir, exist_ok=True)
             print(f"    Output will be saved in: {model_target_output_dir}/")
 
+            # Check if analysis for this target feature and model has already been performed
+            # We can check for the existence of a key output file, e.g., linear_regression_details.csv
+            check_file = os.path.join(model_target_output_dir, f"{target_feature}_linear_regression_details.csv")
+            if os.path.exists(check_file):
+                print(f"    Analysis for {target_feature} (Model {model_id}) already exists. Skipping.")
+                continue # Skip to the next target feature
+
             # Prepare y and X for regression
             y = df_model_specific[target_feature].astype(float) # Ensure target is numeric
             
