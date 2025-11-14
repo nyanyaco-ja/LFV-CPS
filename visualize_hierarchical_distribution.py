@@ -13,7 +13,7 @@ HEATMAP_DIMS = (128, 128)
 # 'Poor' is often the most informative for analyzing failures.
 PRIMARY_TIER_TO_VISUALIZE = "Poor"
 
-def visualize_spatial_distribution(csv_path, output_dir, skip_comparison_plot=False):
+def visualize_spatial_distribution(csv_path, output_dir):
     """
     Visualizes the aggregated spatial distribution of SSIM tiers.
     """
@@ -58,61 +58,13 @@ def visualize_spatial_distribution(csv_path, output_dir, skip_comparison_plot=Fa
             plt.close()
             print(f"  - Saved: {filepath}")
 
-    # --- 2. Generate Comparison Plot for the Primary Tier Across All Models ---
-    if not skip_comparison_plot:
-        print(f"\n--- Generating comparison plot for the '{PRIMARY_TIER_TO_VISUALIZE}' tier ---")
-        
-        if not df_tier.empty:
-            # Get unique models and processing types
-            models = df_tier['model_id'].unique()
-            proc_types = df_tier['processing_type'].unique()
-            
-            # Create a grid of plots
-            num_cols = len(proc_types)
-            num_rows = len(models)
-            
-            if num_rows == 0 or num_cols == 0:
-                print("Not enough models or processing types to generate a comparison plot.")
-                return
-                
-            fig, axes = plt.subplots(num_rows, num_cols, figsize=(6 * num_cols, 5 * num_rows), squeeze=False)
-            fig.suptitle(f"Comparison of Spatial Distribution for '{PRIMARY_TIER_TO_VISUALIZE}' Patches", fontsize=16, y=1.02)
-
-            for r, model in enumerate(models):
-                for c, proc_type in enumerate(proc_types):
-                    ax = axes[r, c]
-                    
-                    df_subset = df_tier[(df_tier['model_id'] == model) & (df_tier['processing_type'] == proc_type)]
-                    
-                    heatmap_data = np.full(HEATMAP_DIMS, 0.0)
-                    if not df_subset.empty:
-                        for _, row in df_subset.iterrows():
-                            heatmap_data[int(row['row']), int(row['col'])] = row['patch_count']
-
-                    sns.heatmap(heatmap_data, ax=ax, cbar=False, cmap="inferno")
-                    ax.set_title(f"Model: {model}\nType: {proc_type}")
-                    ax.set_xlabel("")
-                    ax.set_ylabel("")
-                    ax.set_xticks([])
-                    ax.set_yticks([])
-
-            plt.tight_layout(rect=[0, 0, 1, 1])
-            comp_filename = f"comparison_{PRIMARY_TIER_TO_VISUALIZE}_distribution.png"
-            comp_filepath = output_path / comp_filename
-            plt.savefig(comp_filepath, dpi=200)
-            plt.close()
-            print(f"  - Saved comparison plot: {comp_filepath}")
-    else:
-        print(f"Skipping generation of comparison plot as requested.")
-
 def main():
     parser = argparse.ArgumentParser(description="Visualize SSIM hierarchical spatial distribution.")
     parser.add_argument('--csv_path', required=True, help='Path to the ssim_hierarchical_distribution.csv file.')
     parser.add_argument('--output_dir', required=True, help='Directory to save the generated plots.')
-    parser.add_argument('--skip_comparison_plot', action='store_true', help='If set, skips the generation of the comparison plot.')
     args = parser.parse_args()
 
-    visualize_spatial_distribution(args.csv_path, args.output_dir, args.skip_comparison_plot)
+    visualize_spatial_distribution(args.csv_path, args.output_dir)
 
 if __name__ == "__main__":
     main()
