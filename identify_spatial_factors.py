@@ -59,7 +59,12 @@ def identify_factors(summary_csv_path, db_path, output_dir):
     def get_factor_data(group_df):
         # Create a list of tuples (model_id, processing_type) for the WHERE clause
         identifiers = list(group_df[['model_id', 'processing_type']].itertuples(index=False, name=None))
+        
+        print(f"DEBUG: get_factor_data - Input group_df:\n{group_df}")
+        print(f"DEBUG: get_factor_data - Identifiers: {identifiers}")
+
         if not identifiers:
+            print("DEBUG: get_factor_data - No identifiers found, returning empty DataFrame.")
             return pd.DataFrame()
         
         # Constructing the query with multiple OR conditions
@@ -70,7 +75,12 @@ def identify_factors(summary_csv_path, db_path, output_dir):
         # Flatten the list of tuples for query parameters
         params = [item for tpl in identifiers for item in tpl]
         
-        return pd.read_sql_query(query, conn, params=params)
+        print(f"DEBUG: get_factor_data - Constructed Query: {query}")
+        print(f"DEBUG: get_factor_data - Query Parameters: {params}")
+        
+        result_df = pd.read_sql_query(query, conn, params=params)
+        print(f"DEBUG: get_factor_data - Query Result (first 5 rows):\n{result_df.head()}")
+        return result_df
 
     central_factors = get_factor_data(central_group_df)
     peripheral_factors = get_factor_data(peripheral_group_df)
