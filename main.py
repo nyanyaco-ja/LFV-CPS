@@ -73,25 +73,29 @@ class App(tk.Tk):
 
         input_frame.grid_columnconfigure(1, weight=1)
 
-        # Frame for buttons
-        button_frame = tk.Frame(self, pady=5)
-        button_frame.pack(fill='x', side='top')
+        # Frame for main analysis buttons
+        main_analysis_frame = tk.LabelFrame(self, text="主要分析ステップ", padx=10, pady=10)
+        main_analysis_frame.pack(fill='x', side='top', padx=10, pady=5)
 
-        self.import_button = tk.Button(button_frame, text="1. Run Data Import", command=self.run_import, width=15, height=2)
-        self.import_button.pack(side='left', padx=5)
-        self.analyze_button = tk.Button(button_frame, text="2. Run Analysis", command=self.run_analysis, width=15, height=2)
-        self.analyze_button.pack(side='left', padx=5)
-        self.pdp_threshold_button = tk.Button(button_frame, text="3. Run PDP Threshold Analysis", command=self.run_pdp_threshold_analysis, width=22, height=2)
-        self.pdp_threshold_button.pack(side='left', padx=5)
-        self.anomaly_button = tk.Button(button_frame, text="4. Run Anomaly Detection", command=self.run_anomaly_detection, width=22, height=2)
-        self.anomaly_button.pack(side='left', padx=5)
-        self.spatial_analysis_button = tk.Button(button_frame, text="5. Run Spatial Analysis", command=self.run_spatial_analysis, width=20, height=2)
-        self.spatial_analysis_button.pack(side='left', padx=5)
-        self.visualize_button = tk.Button(button_frame, text="6. Visualize Spatial Insights", command=self.run_visualize_insights, width=25, height=2)
-        self.visualize_button.pack(side='left', padx=5)
-        # --- Comprehensive Analysis Directory Selection ---
-        comprehensive_frame = tk.Frame(button_frame)
-        comprehensive_frame.pack(pady=(5, 0), fill=tk.X)
+        # Row 1: Steps 1-4
+        self.import_button = tk.Button(main_analysis_frame, text="1. Run Data Import", command=self.run_import, width=25, height=2)
+        self.import_button.grid(row=0, column=0, padx=5, pady=2, sticky='ew')
+        self.analyze_button = tk.Button(main_analysis_frame, text="2. Run Analysis", command=self.run_analysis, width=25, height=2)
+        self.analyze_button.grid(row=0, column=1, padx=5, pady=2, sticky='ew')
+        self.pdp_threshold_button = tk.Button(main_analysis_frame, text="3. Run PDP Threshold Analysis", command=self.run_pdp_threshold_analysis, width=25, height=2)
+        self.pdp_threshold_button.grid(row=0, column=2, padx=5, pady=2, sticky='ew')
+        self.anomaly_button = tk.Button(main_analysis_frame, text="4. Run Anomaly Detection", command=self.run_anomaly_detection, width=25, height=2)
+        self.anomaly_button.grid(row=0, column=3, padx=5, pady=2, sticky='ew')
+
+        # Row 2: Steps 5-6
+        self.spatial_analysis_button = tk.Button(main_analysis_frame, text="5. Run Spatial Analysis", command=self.run_spatial_analysis, width=25, height=2)
+        self.spatial_analysis_button.grid(row=1, column=0, padx=5, pady=2, sticky='ew')
+        self.visualize_button = tk.Button(main_analysis_frame, text="6. Visualize Spatial Insights", command=self.run_visualize_insights, width=25, height=2)
+        self.visualize_button.grid(row=1, column=1, padx=5, pady=2, sticky='ew')
+
+        # Row 3: Step 7 (Comprehensive Analysis)
+        comprehensive_frame = tk.Frame(main_analysis_frame)
+        comprehensive_frame.grid(row=2, column=0, columnspan=4, pady=(5, 0), sticky='ew')
 
         comprehensive_label = tk.Label(comprehensive_frame, text="Analysis Dir:")
         comprehensive_label.pack(side=tk.LEFT, padx=(5, 2))
@@ -103,13 +107,25 @@ class App(tk.Tk):
         comprehensive_select_button = tk.Button(comprehensive_frame, text="Select Dir", command=self.select_comprehensive_analysis_dir)
         comprehensive_select_button.pack(side=tk.LEFT, padx=(2, 5))
 
-        self.comprehensive_analysis_button = tk.Button(button_frame, text="7. Run Comprehensive Multivariate Analysis", command=self.run_comprehensive_multivariate_analysis_gui, bg='#FFDDC1', height=2)
-        self.comprehensive_analysis_button.pack(pady=5, fill=tk.X)
-        self.find_corr_button = tk.Button(button_frame, text="8. Find Correlations (Debug)", command=self.run_find_correlations, width=25, height=2, bg="orange")
-        self.find_corr_button.pack(side='left', padx=5)
+        self.comprehensive_analysis_button = tk.Button(main_analysis_frame, text="7. Run Comprehensive Multivariate Analysis", command=self.run_comprehensive_multivariate_analysis_gui, bg='#FFDDC1', height=2)
+        self.comprehensive_analysis_button.grid(row=3, column=0, columnspan=4, pady=5, sticky='ew')
 
-        self.find_significant_button = tk.Button(button_frame, text="Find Significant Regressions", command=self.run_find_significant_regressions, width=25, height=2, bg="lightblue")
-        self.find_significant_button.pack(side='left', padx=5)
+        # Configure columns to expand
+        for i in range(4):
+            main_analysis_frame.grid_columnconfigure(i, weight=1)
+
+        # --- Debug/Auxiliary Functions ---
+        debug_frame = tk.LabelFrame(self, text="デバッグ/補助機能", padx=10, pady=10)
+        debug_frame.pack(fill='x', side='top', padx=10, pady=5)
+
+        self.find_corr_button = tk.Button(debug_frame, text="Find Correlations (Debug)", command=self.run_find_correlations, width=25, height=2, bg="orange")
+        self.find_corr_button.grid(row=0, column=0, padx=5, pady=2, sticky='ew')
+
+        self.find_significant_button = tk.Button(debug_frame, text="Find Significant Regressions", command=self.run_find_significant_regressions, width=25, height=2, bg="lightblue")
+        self.find_significant_button.grid(row=0, column=1, padx=5, pady=2, sticky='ew')
+
+        debug_frame.grid_columnconfigure(0, weight=1)
+        debug_frame.grid_columnconfigure(1, weight=1)
 
         # --- Spatial Factor Identification Analysis Section ---
         spatial_factor_frame = tk.LabelFrame(self, text="空間法則の因子特定分析", padx=10, pady=10)
@@ -117,25 +133,29 @@ class App(tk.Tk):
 
         # Spatial Analysis Output Directory Selection
         spatial_output_dir_frame = tk.Frame(spatial_factor_frame)
-        spatial_output_dir_frame.pack(fill='x', pady=2)
-        tk.Label(spatial_output_dir_frame, text="出力ディレクトリ:").pack(side='left', padx=5)
-        tk.Entry(spatial_output_dir_frame, textvariable=self.spatial_output_dir_var, width=60).pack(side='left', expand=True, fill='x')
-        tk.Button(spatial_output_dir_frame, text="参照...", command=self.browse_spatial_output_dir).pack(side='left', padx=5)
+        spatial_output_dir_frame.grid(row=0, column=0, columnspan=2, sticky='ew', pady=2)
+        tk.Label(spatial_output_dir_frame, text="出力ディレクトリ:").grid(row=0, column=0, padx=5, sticky='w')
+        tk.Entry(spatial_output_dir_frame, textvariable=self.spatial_output_dir_var, width=60).grid(row=0, column=1, sticky='ew')
+        tk.Button(spatial_output_dir_frame, text="参照...", command=self.browse_spatial_output_dir).grid(row=0, column=2, padx=5)
+        spatial_output_dir_frame.grid_columnconfigure(1, weight=1)
 
         self.hierarchical_analysis_button = tk.Button(spatial_factor_frame, text="ステップ1: 階層分析とヒートマップ生成", command=self.run_hierarchical_analysis, width=35, height=2)
-        self.hierarchical_analysis_button.pack(side='left', padx=5, pady=2)
+        self.hierarchical_analysis_button.grid(row=1, column=0, padx=5, pady=2, sticky='ew')
 
         self.visualize_distribution_button = tk.Button(spatial_factor_frame, text="ステップ2: 空間分布の可視化", command=self.run_visualize_hierarchical_distribution, width=30, height=2, state='disabled')
-        self.visualize_distribution_button.pack(side='left', padx=5, pady=2)
+        self.visualize_distribution_button.grid(row=1, column=1, padx=5, pady=2, sticky='ew')
 
         self.analyze_tendency_button = tk.Button(spatial_factor_frame, text="ステップ3: 空間的傾向の数値分析", command=self.run_analyze_spatial_tendency, width=30, height=2, state='disabled')
-        self.analyze_tendency_button.pack(side='left', padx=5, pady=2)
+        self.analyze_tendency_button.grid(row=2, column=0, padx=5, pady=2, sticky='ew')
 
         self.identify_factors_button = tk.Button(spatial_factor_frame, text="ステップ4: 空間的傾向因子の特定", command=self.run_identify_spatial_factors, width=30, height=2, state='disabled')
-        self.identify_factors_button.pack(side='left', padx=5, pady=2)
+        self.identify_factors_button.grid(row=2, column=1, padx=5, pady=2, sticky='ew')
 
         self.generate_factor_map_button = tk.Button(spatial_factor_frame, text="ステップ5: 空間法則の因子マップ生成", command=self.run_generate_factor_map, width=35, height=2, state='disabled')
-        self.generate_factor_map_button.pack(side='left', padx=5, pady=2)
+        self.generate_factor_map_button.grid(row=3, column=0, columnspan=2, padx=5, pady=2, sticky='ew')
+
+        spatial_factor_frame.grid_columnconfigure(0, weight=1)
+        spatial_factor_frame.grid_columnconfigure(1, weight=1)
 
         # Frame for output
         output_frame = tk.Frame(self, padx=10, pady=10)
@@ -475,20 +495,6 @@ class App(tk.Tk):
                 else:
                     self.log_message("\nWarning: Spatial analysis insights Markdown file not found.\n")
             
-            # Enable next button in spatial analysis pipeline if current step is successful
-            if "ssim_hierarchical_analyzer.py" in cmd and process.returncode == 0:
-                self.after(0, lambda: self.visualize_distribution_button.config(state='normal'))
-            
-            if "visualize_hierarchical_distribution.py" in cmd and process.returncode == 0:
-                self.after(0, lambda: self.analyze_tendency_button.config(state='normal'))
-            
-            if "analyze_spatial_tendency.py" in cmd and process.returncode == 0:
-                self.after(0, lambda: self.identify_factors_button.config(state='normal'))
-            
-            if "identify_spatial_factors.py" in cmd and process.returncode == 0:
-                self.after(0, lambda: self.generate_factor_map_button.config(state='normal'))
-        except Exception as e:
-            self.log_message(f"\nError executing command: {e}\n")
         finally:
             self.after(100, self.enable_buttons)
 
@@ -500,6 +506,13 @@ class App(tk.Tk):
             self.output_text.config(state='disabled')
         self.after(0, _log)
 
+    def _reset_spatial_pipeline_buttons_state(self):
+        self.hierarchical_analysis_button.config(state='normal')
+        self.visualize_distribution_button.config(state='disabled')
+        self.analyze_tendency_button.config(state='disabled')
+        self.identify_factors_button.config(state='disabled')
+        self.generate_factor_map_button.config(state='disabled')
+
     def enable_buttons(self):
         self.import_button.config(state='normal')
         self.analyze_button.config(state='normal')
@@ -510,12 +523,8 @@ class App(tk.Tk):
         self.comprehensive_analysis_button.config(state='normal')
         self.find_corr_button.config(state='normal')
         self.find_significant_button.config(state='normal')
-        # Enable the first button in the spatial analysis pipeline
-        self.hierarchical_analysis_button.config(state='normal')
-        self.visualize_distribution_button.config(state='disabled') # Initially disabled
-        self.analyze_tendency_button.config(state='disabled') # Initially disabled
-        self.identify_factors_button.config(state='disabled') # Initially disabled
-        self.generate_factor_map_button.config(state='disabled') # Initially disabled
+        # Reset the state of spatial analysis pipeline buttons
+        self._reset_spatial_pipeline_buttons_state()
 
 if __name__ == "__main__":
     app = App()
