@@ -172,7 +172,7 @@ class App(tk.Tk):
         if not os.path.exists(csv_path):
             self.log_message(f"Error: {csv_path} not found. Please run 'ステップ1: 階層分析とヒートマップ生成' first.\n")
             return
-        cmd = [sys.executable, 'visualize_hierarchical_distribution.py', '--csv_path', csv_path, '--output_dir', output_dir]
+        cmd = [sys.executable, 'visualize_hierarchical_distribution.py', '--csv_path', csv_path, '--output_dir', output_dir, '--skip_comparison_plot']
         self.run_command(cmd)
 
     def run_analyze_spatial_tendency(self):
