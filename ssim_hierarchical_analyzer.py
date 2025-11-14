@@ -81,6 +81,9 @@ def analyze_and_visualize(db_path, output_dir):
             ['model_id', 'processing_type', 'ssim_tier', 'row', 'col']
         ).size().reset_index(name='patch_count')
 
+        # Ensure processing_type is consistently formatted as a string
+        spatial_distribution['processing_type'] = spatial_distribution['processing_type'].astype(str)
+
         # Save the aggregated data
         output_csv_path = output_path / 'ssim_hierarchical_distribution.csv'
         spatial_distribution.to_csv(output_csv_path, index=False)

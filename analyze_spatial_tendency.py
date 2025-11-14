@@ -18,7 +18,7 @@ def analyze_spatial_tendency(csv_path, output_dir):
     output_path.mkdir(parents=True, exist_ok=True)
     
     try:
-        df = pd.read_csv(csv_path)
+        df = pd.read_csv(csv_path, dtype={'processing_type': str})
     except FileNotFoundError:
         print(f"Error: The input file was not found at {csv_path}")
         return
@@ -69,6 +69,9 @@ def analyze_spatial_tendency(csv_path, output_dir):
     
     # Sort the results for better readability
     tendency_results = tendency_results.sort_values(by='avg_distance_from_center', ascending=True)
+
+    # Ensure processing_type is consistently formatted as a string before saving
+    tendency_results['processing_type'] = tendency_results['processing_type'].astype(str)
 
     # 4. Save and print the results
     output_csv_path = output_path / 'spatial_tendency_summary.csv'
