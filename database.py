@@ -15,10 +15,10 @@ def create_tables(conn):
         condition_name TEXT,
         model_id TEXT,
         image_id TEXT,
-        processing_type TEXT,
         row INTEGER,
         col INTEGER,
-        local_ssim REAL
+        local_ssim REAL,
+        UNIQUE(condition_name, model_id, image_id, row, col)
     );
     """)
     
@@ -29,7 +29,6 @@ def create_tables(conn):
         condition_name TEXT,
         model_id TEXT,
         image_id TEXT,
-        processing_type TEXT,
         original_path TEXT,
         upscaled_path TEXT,
         original_width INTEGER,
@@ -62,12 +61,12 @@ def create_tables(conn):
         histogram_corr REAL,
         lab_L_mean REAL,
         total_score REAL,
-        UNIQUE(condition_name, model_id, image_id, processing_type)
+        UNIQUE(condition_name, model_id, image_id)
     );
     """)
     
     # インデックスの作成
-    cursor.execute("CREATE INDEX IF NOT EXISTS idx_local_identifiers ON local_analysis (condition_name, model_id, image_id, processing_type);")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_local_identifiers ON local_analysis (condition_name, model_id, image_id);")
     
     conn.commit()
     print("Tables 'local_analysis' and 'global_analysis' are ready.")

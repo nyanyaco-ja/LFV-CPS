@@ -1,0 +1,36 @@
+# 仮想環境のアクティベート:
+# ご使用のターミナルに合わせて、以下のいずれかのコマンドを実行してください。
+# 仮想環境をアクティベートすることで、プロジェクトに必要なライブラリが利用可能になります。
+
+# cmd.exe (コマンドプロンプト) の場合:
+# venv\Scripts\activate.bat
+
+# PowerShell の場合:
+# venv\Scripts\Activate.ps1
+
+# Git Bash または類似の Unix 系シェルの場合:
+# source venv/Scripts/activate
+
+# 仮想環境がアクティブになったら、以下のコマンドを順番に実行してください:
+
+# --- 解析ステップ1：SSIM低下に伴う因子変化の全体像を把握 ---
+# SSIMの低下に伴う他の因子の変化を分析し、結果をCSVファイルに保存します。
+# このCSVは、SSIMの各段階で他の品質指標がどのように平均的に変化するかを示します。
+python analyze_ssim_factor_trends.py --output_csv hierarchical_analysis_results/ssim_factor_trends.csv
+
+# --- 解析ステップ2：SSIMの評価限界を検証 ---
+# SSIMが1.00の完璧な一致と評価されたブロックのデータのみを抽出し、新しいCSVファイルに保存します。
+# このファイルは、「SSIMが完璧でも他の因子に差があるか」という仮説を検証するために使用します。
+python filter_ssim_perfect.py --input_csv hierarchical_analysis_results/ssim_factor_trends.csv --output_csv hierarchical_analysis_results/ssim_perfect_match_analysis.csv
+
+# --- 解析ステップ3：劣化の空間的傾向を可視化 ---
+# 構造破壊マップ（ヒートマップPNG）と関連するCSVデータを生成します。
+# このマップは、画像のどの位置で品質劣化が頻繁に発生するかを視覚的に示します。
+python create_degradation_map.py --output_dir hierarchical_analysis_results
+
+# --- 解析ステップ4：SSIM高得点域での劣化の初期兆候を分析 ---
+# 4a. SSIMが0.95以上の高得点域のデータのみを抽出します。
+python filter_high_ssim_tiers.py
+
+# 4b. 抽出した高得点域のデータを用いて、劣化の初期段階で各因子がどう変化するかを折れ線グラフで可視化します。
+python visualize_high_ssim_trends.py

@@ -6,12 +6,13 @@ from database import get_db_connection
 
 def extract_identifiers(file_path, condition_dir):
     """
-    ファイルパスから識別子 (model_id, image_id, processing_type) を抽出します。
+    ファイルパスから識別子 (model_id, image_id) を抽出します。
+    image_id は {...processing_type...} を含めた完全な名前になります。
     
     パス構造の想定:
-    `{condition_dir}/{model_id}/{image_id}_{...processing_type...}/p6_local_quality_data.csv`
+    `{condition_dir}/{model_id}/{image_id_folder}/p6_local_quality_data.csv`
     または
-    `{condition_dir}/{image_id}_{...processing_type...}/p6_local_quality_data.csv` (この場合、model_idはcondition_nameと同じ)
+    `{condition_dir}/{image_id_folder}/p6_local_quality_data.csv` (この場合、model_idはcondition_nameと同じ)
     """
     condition_name = os.path.basename(os.path.normpath(condition_dir))
     try:
@@ -20,25 +21,21 @@ def extract_identifiers(file_path, condition_dir):
         
         if len(path_parts) == 2:
             model_id = path_parts[0]
-            processing_folder = path_parts[1]
+            image_id = path_parts[1] # The full folder name is the image_id
         elif len(path_parts) == 1:
             model_id = condition_name
-            processing_folder = path_parts[0]
+            image_id = path_parts[0] # The full folder name is the image_id
         else:
             print(f"Warning: Unexpected path structure for: {file_path}")
-            return None, None, None
+            return None, None
 
-        id_parts = processing_folder.split('_', 1)
-        if len(id_parts) == 2:
-            image_id = id_parts[0]
-            processing_type = id_parts[1]
-            return model_id, image_id, processing_type
+        return model_id, image_id
 
     except Exception as e:
         print(f"Error extracting identifiers from {file_path}: {e}")
 
     print(f"Warning: Could not extract identifiers from path: {file_path}")
-    return None, None, None
+    return None, None
 
 def import_local_csvs(condition_dir, db_path):
     """指定された条件ディレクトリ内の全ローカルCSVをDBにインポート（重複チェック付き）。"""
@@ -50,7 +47,7 @@ def import_local_csvs(condition_dir, db_path):
 
     print("Checking for already imported data for this condition...")
     try:
-        query = f"SELECT DISTINCT model_id, image_id, processing_type FROM local_analysis WHERE condition_name = '{condition_name}'"
+        query = f"SELECT DISTINCT model_id, image_id FROM local_analysis WHERE condition_name = '{condition_name}'"
         existing_data_df = pd.read_sql_query(query, conn)
         existing_identifiers = set(map(tuple, existing_data_df.to_numpy()))
         print(f"  > Found {len(existing_identifiers)} existing records for '{condition_name}'. They will be skipped.")
@@ -68,12 +65,12 @@ def import_local_csvs(condition_dir, db_path):
 
     new_imports_count = 0
     for file_path in tqdm(csv_files, desc=f"Importing for {condition_name}"):
-        model_id, image_id, processing_type = extract_identifiers(file_path, condition_dir)
+        model_id, image_id = extract_identifiers(file_path, condition_dir)
         
-        if not all([model_id, image_id, processing_type]):
+        if not all([model_id, image_id]):
             continue
 
-        if (model_id, image_id, processing_type) in existing_identifiers:
+        if (model_id, image_id) in existing_identifiers:
             continue
 
         try:
@@ -81,7 +78,6 @@ def import_local_csvs(condition_dir, db_path):
             df['condition_name'] = condition_name
             df['model_id'] = model_id
             df['image_id'] = image_id
-            df['processing_type'] = processing_type
             df.to_sql('local_analysis', conn, if_exists='append', index=False)
             new_imports_count += 1
         except Exception as e:
@@ -116,14 +112,10 @@ def import_global_csv(global_csv_path, condition_name, db_path):
         else:
             df['model_id'] = condition_name
         
-        parsed_ids = df['image_id'].str.split(pat='_', n=1, expand=True)
-        df['processing_type'] = parsed_ids[1]
-        df['image_id'] = parsed_ids[0]
-
-        df['condition_name'] = condition_name
-
+        # The 'image_id' column is now treated as the full, unique ID.
+        # No splitting is performed.
         
-        df.drop(columns=[col for col in [] if col in df.columns], inplace=True)
+        df['condition_name'] = condition_name
         
         df.to_sql('global_analysis', conn, if_exists='append', index=False, chunksize=1000)
         print(f"Finished importing global CSV for condition '{condition_name}'.")

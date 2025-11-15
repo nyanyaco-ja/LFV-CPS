@@ -144,7 +144,7 @@ def find_significant_factors(df_merged, refine_p_threshold=0.05, output_dir=None
         return None
 
     X_base = df_merged.drop(columns=[
-        'id', 'condition_name', 'model_id', 'image_id', 'processing_type',
+        'id', 'condition_name', 'model_id', 'image_id',
         'original_path', 'upscaled_path', 'original_format', 'upscaled_format', # Exclude path and format strings
         'original_width', 'original_height', 'upscaled_width', 'upscaled_height', # Exclude resolution features
         'Z_Shallow_Pct', 'X1_row', 'X1_col', 'region', 'distance_from_center',
@@ -281,7 +281,7 @@ def find_spatial_bias_factors(df_merged, refine_p_threshold=0.05, output_dir=Non
 
     y = df_merged['distance_from_center']
     X_base = df_merged.drop(columns=[
-        'id', 'condition_name', 'model_id', 'image_id', 'processing_type', 
+        'id', 'condition_name', 'model_id', 'image_id', 
         'original_path', 'upscaled_path', 'original_format', 'upscaled_format', # Exclude path and format strings
         'original_width', 'original_height', 'upscaled_width', 'upscaled_height', # Exclude resolution features
         'Z_Shallow_Pct', 'X1_row', 'X1_col', 'region', 'distance_from_center',
@@ -478,7 +478,7 @@ def main():
     # --- Data Loading and Preparation ---
     print(f"Reading local summary data from: {args.input_csv}")
     key_dtypes = {
-        'condition_name': str, 'model_id': str, 'image_id': str, 'processing_type': str
+        'condition_name': str, 'model_id': str, 'image_id': str
     }
     df_local_summary = pd.read_csv(args.input_csv, dtype=key_dtypes)
 
@@ -493,16 +493,16 @@ def main():
     print("\n[df_local_summary Info]")
     df_local_summary.info(verbose=True)
     print("\n[df_local_summary Head for Merge Keys]")
-    print(df_local_summary[['condition_name', 'model_id', 'image_id', 'processing_type']].head().to_string())
+    print(df_local_summary[['condition_name', 'model_id', 'image_id']].head().to_string())
 
     print("\n[df_global Info]")
     df_global.info(verbose=True)
     print("\n[df_global Head for Merge Keys]")
-    print(df_global[['condition_name', 'model_id', 'image_id', 'processing_type']].head().to_string())
+    print(df_global[['condition_name', 'model_id', 'image_id']].head().to_string())
     print("\n--- END DEBUG: Before Merge ---\n")
 
     print("Merging local and global data...")
-    df_merged = pd.merge(df_local_summary, df_global, on=['condition_name', 'model_id', 'image_id', 'processing_type'])
+    df_merged = pd.merge(df_local_summary, df_global, on=['condition_name', 'model_id', 'image_id'])
 
     # --- Dynamically determine image dimensions ---
     if 'original_width' not in df_merged.columns or 'original_height' not in df_merged.columns:
