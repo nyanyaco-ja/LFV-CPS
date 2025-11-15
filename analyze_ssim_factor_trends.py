@@ -109,6 +109,7 @@ def analyze_ssim_factor_trends(db_path, output_csv_path):
             patch_count=('local_ssim', 'count'),
             avg_row=('row', 'mean'),
             avg_col=('col', 'mean'),
+            avg_local_ssim=('local_ssim', 'mean'),
             **{f'avg_{col}': (col, 'mean') for col in numerical_cols_global}
         ).reset_index()
 
@@ -133,7 +134,7 @@ def analyze_ssim_factor_trends(db_path, output_csv_path):
 def main():
     parser = argparse.ArgumentParser(description="Analyze how other factors change as local_ssim decreases.")
     parser.add_argument('--db_path', default='lfv_analysis.db', help='Path to the SQLite database file.')
-    parser.add_argument('--output_csv', default='ssim_factor_trends.csv', help='Path to save the output CSV file.')
+    parser.add_argument('--output_csv', default='hierarchical_analysis_results/ssim_factor_trends.csv', help='Path to save the output CSV file.')
     args = parser.parse_args()
 
     analyze_ssim_factor_trends(args.db_path, args.output_csv)
