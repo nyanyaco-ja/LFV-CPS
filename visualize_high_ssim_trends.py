@@ -20,13 +20,13 @@ def visualize_high_ssim_trends(input_csv_path, output_dir):
 
         df = pd.read_csv(input_path)
 
-        # Define the factors to plot.
-        # We'll create a few separate plots for clarity.
-        perceptual_factors = ['avg_lpips', 'avg_delta_e']
-        artifact_factors = ['avg_artifact_block', 'avg_artifact_ringing', 'avg_artifact_total']
-        clarity_factors = ['avg_sharpness_diff_pct', 'avg_contrast_diff_pct']
-
-        all_factors_to_plot = perceptual_factors + artifact_factors + clarity_factors
+        # Define the new factor categories for plotting
+        plot_categories = {
+            'Perceptual_Overall_Quality': ['avg_lpips', 'avg_delta_e', 'avg_ssim', 'avg_ms_ssim', 'avg_psnr'],
+            'Clarity_Structural_Elements': ['avg_sharpness', 'avg_sharpness_diff_pct', 'avg_contrast', 'avg_contrast_diff_pct', 'avg_edge_density', 'avg_edge_diff_pct', 'avg_high_freq_ratio', 'avg_texture_complexity'],
+            'Artifacts_Noise_Metrics': ['avg_entropy', 'avg_noise', 'avg_artifact_block', 'avg_artifact_ringing', 'avg_artifact_total'],
+            'Local_Quality_Distribution_Statistical_Elements': ['avg_local_quality_mean', 'avg_local_quality_std', 'avg_local_quality_min', 'avg_histogram_corr', 'avg_lab_L_mean', 'avg_row', 'avg_col']
+        }
 
         # Group by model
         grouped = df.groupby(['model_id'])
@@ -34,56 +34,44 @@ def visualize_high_ssim_trends(input_csv_path, output_dir):
         for model_tuple, group_df in grouped:
             model_name = model_tuple[0] # Extract the string from the tuple
             if group_df.shape[0] < 2:
-                print(f"Skipping plot for {model_name} due to insufficient data points ({group_df.shape[0]})")
+                print(f"Skipping plots for {model_name} due to insufficient data points ({group_df.shape[0]})")
                 continue
-
-            # --- Create Plot ---
-            fig, axes = plt.subplots(3, 1, figsize=(15, 20), sharex=True)
-            fig.suptitle(f'High SSIM Factor Trends for {model_name}', fontsize=16)
 
             # Normalize the data for each plot for better comparison of trends
             scaler = MinMaxScaler()
 
-            # Plot 1: Perceptual Factors
-            df_plot1 = group_df[['ssim_bin'] + perceptual_factors].copy()
-            df_plot1[perceptual_factors] = scaler.fit_transform(df_plot1[perceptual_factors])
-            for factor in perceptual_factors:
-                sns.lineplot(ax=axes[0], x='ssim_bin', y=factor, data=df_plot1, marker='o', label=factor)
-            axes[0].set_title('Perceptual Metrics (Normalized)')
-            axes[0].set_ylabel('Normalized Value')
-            axes[0].legend()
-            axes[0].grid(True, which='both', linestyle='--', linewidth=0.5)
+            for category_name, factors_list in plot_categories.items():
+                # Filter factors that actually exist in the DataFrame
+                existing_factors = [f for f in factors_list if f in group_df.columns and f != 'avg_total_score'] # Exclude avg_total_score
+                
+                if not existing_factors:
+                    print(f"Skipping plot for {category_name} for {model_name}: No existing factors to plot.")
+                    continue
 
-            # Plot 2: Artifact Factors
-            df_plot2 = group_df[['ssim_bin'] + artifact_factors].copy()
-            df_plot2[artifact_factors] = scaler.fit_transform(df_plot2[artifact_factors])
-            for factor in artifact_factors:
-                sns.lineplot(ax=axes[1], x='ssim_bin', y=factor, data=df_plot2, marker='o', label=factor)
-            axes[1].set_title('Artifact Metrics (Normalized)')
-            axes[1].set_ylabel('Normalized Value')
-            axes[1].legend()
-            axes[1].grid(True, which='both', linestyle='--', linewidth=0.5)
+                fig, ax = plt.subplots(figsize=(15, 7))
+                fig.suptitle(f'High SSIM Factor Trends for {model_name}\nCategory: {category_name} (Normalized)', fontsize=16)
 
-            # Plot 3: Clarity Factors
-            df_plot3 = group_df[['ssim_bin'] + clarity_factors].copy()
-            df_plot3[clarity_factors] = scaler.fit_transform(df_plot3[clarity_factors])
-            for factor in clarity_factors:
-                sns.lineplot(ax=axes[2], x='ssim_bin', y=factor, data=df_plot3, marker='o', label=factor)
-            axes[2].set_title('Clarity Metrics (Normalized)')
-            axes[2].set_ylabel('Normalized Value')
-            axes[2].set_xlabel('SSIM Bin')
-            axes[2].legend()
-            axes[2].grid(True, which='both', linestyle='--', linewidth=0.5)
-            
-            plt.xticks(rotation=45)
-            plt.tight_layout(rect=[0, 0.03, 1, 0.96])
+                df_plot = group_df[['ssim_bin'] + existing_factors].copy()
+                
+                # Apply normalization only to the factors, not ssim_bin
+                df_plot[existing_factors] = scaler.fit_transform(df_plot[existing_factors])
+                
+                for factor in existing_factors:
+                    sns.lineplot(ax=ax, x='ssim_bin', y=factor, data=df_plot, marker='o', label=factor)
+                
+                ax.set_ylabel('Normalized Value')
+                ax.set_xlabel('SSIM Bin (Higher SSIM on Left)')
+                ax.legend(loc='best', bbox_to_anchor=(1, 1)) # Place legend outside
+                ax.grid(True, which='both', linestyle='--', linewidth=0.5)
+                plt.xticks(rotation=45)
+                plt.tight_layout(rect=[0, 0.03, 0.85, 0.96]) # Adjust rect for legend
 
-            # Save the figure
-            filename = f"high_ssim_trends_{model_name}.png"
-            filepath = output_path / filename
-            plt.savefig(filepath, dpi=150)
-            plt.close()
-            print(f"Saved plot to {filepath}")
+                # Save the figure
+                filename = f"high_ssim_trends_{model_name}_{category_name}.png"
+                filepath = output_path / filename
+                plt.savefig(filepath, dpi=150)
+                plt.close()
+                print(f"Saved plot to {filepath}")
 
     except Exception as e:
         print(f"An unexpected error occurred: {e}")
