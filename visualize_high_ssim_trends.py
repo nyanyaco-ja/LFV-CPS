@@ -37,6 +37,12 @@ def visualize_high_ssim_trends(input_csv_path, output_dir):
                 print(f"Skipping plots for {model_name} due to insufficient data points ({group_df.shape[0]})")
                 continue
 
+            # Create subdirectories for different plot types
+            category_plots_dir = output_path / "category_plots" / model_name
+            individual_plots_dir = output_path / "individual_factor_plots" / model_name
+            category_plots_dir.mkdir(parents=True, exist_ok=True)
+            individual_plots_dir.mkdir(parents=True, exist_ok=True)
+
             # Normalize the data for each plot for better comparison of trends
             scaler = MinMaxScaler()
 
@@ -48,6 +54,7 @@ def visualize_high_ssim_trends(input_csv_path, output_dir):
                     print(f"Skipping plot for {category_name} for {model_name}: No existing factors to plot.")
                     continue
 
+                # --- Generate Category Plots ---
                 fig, ax = plt.subplots(figsize=(15, 7))
                 fig.suptitle(f'High SSIM Factor Trends for {model_name}\nCategory: {category_name} (Normalized)', fontsize=16)
 
@@ -67,11 +74,32 @@ def visualize_high_ssim_trends(input_csv_path, output_dir):
                 plt.tight_layout(rect=[0, 0.03, 0.85, 0.96]) # Adjust rect for legend
 
                 # Save the figure
-                filename = f"high_ssim_trends_{model_name}_{category_name}.png"
-                filepath = output_path / filename
+                filename = f"high_ssim_trends_{category_name}.png"
+                filepath = category_plots_dir / filename
                 plt.savefig(filepath, dpi=150)
                 plt.close()
-                print(f"Saved plot to {filepath}")
+                print(f"Saved category plot to {filepath}")
+
+                # --- Generate Individual Factor Plots for this category (Raw Data) ---
+                for factor in existing_factors:
+                    fig_ind, ax_ind = plt.subplots(figsize=(10, 6))
+                    fig_ind.suptitle(f'High SSIM Trend for {model_name}\nFactor: {factor}', fontsize=14) # Removed (Normalized)
+
+                    # Use the original group_df for raw data
+                    sns.lineplot(ax=ax_ind, x='ssim_bin', y=factor, data=group_df, marker='o') # Changed df_plot to group_df
+                    
+                    ax_ind.set_ylabel(f'{factor} (Raw Value)') # Changed label
+                    ax_ind.set_xlabel('SSIM Bin (Higher SSIM on Left)')
+                    ax_ind.grid(True, which='both', linestyle='--', linewidth=0.5)
+                    plt.xticks(rotation=45)
+                    plt.tight_layout()
+
+                    # Save the individual figure
+                    filename_ind = f"high_ssim_trend_{factor}_raw.png" # Added _raw to filename
+                    filepath_ind = individual_plots_dir / filename_ind
+                    plt.savefig(filepath_ind, dpi=150)
+                    plt.close()
+                    print(f"Saved individual raw plot for {factor} to {filepath_ind}")
 
     except Exception as e:
         print(f"An unexpected error occurred: {e}")
