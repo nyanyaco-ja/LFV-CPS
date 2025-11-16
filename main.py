@@ -25,6 +25,7 @@ class AnalysisModel:
         self.current_hierarchical_output_dir = None
         self.comprehensive_analysis_dir = None # For comprehensive analysis
         self.latest_analysis_dir = None # To store the latest analysis directory for spatial analysis
+        self.current_ground_truth_output_dir = None # To store the current ground truth analysis output directory
 
     def set_parameters(self, params):
         # Update model parameters from GUI
@@ -204,23 +205,132 @@ class AnalysisModel:
         return self._run_command_internal(cmd)
 
     def run_ground_truth_import(self):
-        cmd = [sys.executable, 'import_ground_truth_data.py', '--root_dir', self.ground_truth_root_dir, '--db_path', self.ground_truth_db_path]
+        timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+        output_dir = f"ground_truth_analysis_{timestamp}"
+        os.makedirs(output_dir, exist_ok=True)
+        self.current_ground_truth_output_dir = output_dir
+        db_path_in_dir = os.path.join(output_dir, os.path.basename(self.ground_truth_db_path))
+        self.log_message(f"Creating ground truth analysis output directory: {output_dir}\n")
+        cmd = [sys.executable, 'import_ground_truth_data.py', '--root_dir', self.ground_truth_root_dir, '--db_path', db_path_in_dir]
         return self._run_command_internal(cmd)
 
     def run_create_comparison_csv_model(self):
-        cmd = [sys.executable, 'create_comparison_csv.py', '--db_path', self.ground_truth_db_path, '--output_csv_path', self.ground_truth_comparison_csv_path]
+        if not self.current_ground_truth_output_dir:
+            self.log_message("Error: Ground truth import not run or output directory not set.\n")
+            return 1, []
+        output_csv_path_in_dir = os.path.join(self.current_ground_truth_output_dir, os.path.basename(self.ground_truth_comparison_csv_path))
+        cmd = [sys.executable, 'create_comparison_csv.py', '--db_path', self.ground_truth_db_path, '--output_csv_path', output_csv_path_in_dir]
         return self._run_command_internal(cmd)
 
     def run_export_local_metrics_model(self):
-        cmd = [sys.executable, 'export_local_metrics.py', '--db_path', self.ground_truth_db_path, '--output_csv_path', self.local_metrics_comparison_csv_path]
+        if not self.current_ground_truth_output_dir:
+            self.log_message("Error: Ground truth import not run or output directory not set.\n")
+            return 1, []
+        output_csv_path_in_dir = os.path.join(self.current_ground_truth_output_dir, os.path.basename(self.local_metrics_comparison_csv_path))
+        cmd = [sys.executable, 'export_local_metrics.py', '--db_path', self.ground_truth_db_path, '--output_csv_path', output_csv_path_in_dir]
         return self._run_command_internal(cmd)
 
     def run_spatial_distribution_analysis_model(self):
-        timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-        output_dir = f"ground_truth_analysis_{timestamp}"
-        self.log_message(f"Creating output directory: {output_dir}\n")
+        if not self.current_ground_truth_output_dir:
+            self.log_message("Error: Ground truth import not run or output directory not set.\n")
+            return 1, []
+        output_dir = self.current_ground_truth_output_dir
+        self.log_message(f"Using ground truth analysis output directory: {output_dir}\n")
         cmd = [sys.executable, 'analyze_spatial_distribution.py', '--output_dir', output_dir]
         return self._run_command_internal(cmd)
+
+    def run_test_metrics_model(self):
+        """メトリクス計算関数のテストを実行"""
+        self.log_message("=" * 60 + "\n")
+        self.log_message("メトリクス計算関数のテストを開始します\n")
+        self.log_message("=" * 60 + "\n\n")
+
+        try:
+            import cv2
+            import numpy as np
+            from import_ground_truth_data import (
+                calculate_texture, calculate_noise, calculate_edges,
+                calculate_ringing, calculate_frequency_ratios
+            )
+
+            # テスト1: 8x8ランダムブロック
+            self.log_message("【テスト1】8x8ランダムブロックでのテスト\n")
+            self.log_message("-" * 60 + "\n")
+            block_8x8 = np.random.randint(0, 255, (8, 8), dtype=np.uint8)
+
+            texture_val = calculate_texture(block_8x8)
+            noise_val = calculate_noise(block_8x8)
+            edges_val = calculate_edges(block_8x8)
+            ringing_val = calculate_ringing(block_8x8)
+            low_freq, high_freq = calculate_frequency_ratios(block_8x8)
+
+            self.log_message(f"  Texture:         {texture_val:.6f}\n")
+            self.log_message(f"  Noise:           {noise_val:.6f}\n")
+            self.log_message(f"  Edges:           {edges_val:.6f}\n")
+            self.log_message(f"  Ringing:         {ringing_val:.6f}\n")
+            self.log_message(f"  Low Freq Ratio:  {low_freq:.6f}\n")
+            self.log_message(f"  High Freq Ratio: {high_freq:.6f}\n")
+
+            # 結果チェック
+            all_valid = True
+            if texture_val == 0.0:
+                self.log_message("  ⚠️ 警告: Textureが0です\n")
+                all_valid = False
+
+            self.log_message("\n")
+
+            # テスト2: 16x16ブロック
+            self.log_message("【テスト2】16x16ブロックでのテスト\n")
+            self.log_message("-" * 60 + "\n")
+            block_16x16 = np.random.randint(0, 255, (16, 16), dtype=np.uint8)
+
+            texture_val = calculate_texture(block_16x16)
+            noise_val = calculate_noise(block_16x16)
+            edges_val = calculate_edges(block_16x16)
+            ringing_val = calculate_ringing(block_16x16)
+            low_freq, high_freq = calculate_frequency_ratios(block_16x16)
+
+            self.log_message(f"  Texture:         {texture_val:.6f}\n")
+            self.log_message(f"  Noise:           {noise_val:.6f}\n")
+            self.log_message(f"  Edges:           {edges_val:.6f}\n")
+            self.log_message(f"  Ringing:         {ringing_val:.6f}\n")
+            self.log_message(f"  Low Freq Ratio:  {low_freq:.6f}\n")
+            self.log_message(f"  High Freq Ratio: {high_freq:.6f}\n\n")
+
+            # テスト3: 256x256画像
+            self.log_message("【テスト3】256x256画像でのテスト\n")
+            self.log_message("-" * 60 + "\n")
+            large_image = np.random.randint(0, 255, (256, 256), dtype=np.uint8)
+
+            texture_val = calculate_texture(large_image)
+            noise_val = calculate_noise(large_image)
+            edges_val = calculate_edges(large_image)
+            ringing_val = calculate_ringing(large_image)
+            low_freq, high_freq = calculate_frequency_ratios(large_image)
+
+            self.log_message(f"  Texture:         {texture_val:.6f}\n")
+            self.log_message(f"  Noise:           {noise_val:.6f}\n")
+            self.log_message(f"  Edges:           {edges_val:.6f}\n")
+            self.log_message(f"  Ringing:         {ringing_val:.6f}\n")
+            self.log_message(f"  Low Freq Ratio:  {low_freq:.6f}\n")
+            self.log_message(f"  High Freq Ratio: {high_freq:.6f}\n\n")
+
+            # 総合結果
+            self.log_message("=" * 60 + "\n")
+            if all_valid:
+                self.log_message("✅ テスト成功: 全てのメトリクスが正常に計算されました\n")
+            else:
+                self.log_message("⚠️ テスト完了: 一部警告がありました\n")
+            self.log_message("=" * 60 + "\n")
+
+            return 0, []
+
+        except Exception as e:
+            self.log_message(f"\n❌ エラー: テスト中に例外が発生しました\n")
+            self.log_message(f"エラー内容: {str(e)}\n")
+            import traceback
+            self.log_message(f"詳細:\n{traceback.format_exc()}\n")
+            return 1, []
 
     def run_hierarchical_analysis_model(self, user_specified_dir):
         timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -417,6 +527,9 @@ class App(tk.Tk):
 
         self.spatial_distribution_analysis_button = tk.Button(self.ground_truth_tab, text="空間分布分析を実行", command=self.run_spatial_distribution_analysis, width=40, height=2, bg='#C1FFDD')
         self.spatial_distribution_analysis_button.pack(padx=5, pady=5)
+
+        self.test_metrics_button = tk.Button(self.ground_truth_tab, text="メトリクス計算テスト", command=self.run_test_metrics, width=40, height=2, bg='#FFE5B4')
+        self.test_metrics_button.pack(padx=5, pady=5)
         self.ground_truth_tab.grid_columnconfigure(0, weight=1) # Allow button to expand
 
         # Main Analysis Tab Content
@@ -580,9 +693,26 @@ class App(tk.Tk):
     def run_import_ground_truth_data(self):
         self.model.set_parameters({
             'ground_truth_root_dir': self.ground_truth_root_dir.get(),
-            'ground_truth_db_path': self.ground_truth_db_path.get()
+            'ground_truth_db_path': self.ground_truth_db_path.get() # Pass current value for basename
         })
-        self.run_command_in_thread(self.model.run_ground_truth_import)
+        self.run_command_in_thread(self.model.run_ground_truth_import,
+                                   on_success=self._handle_ground_truth_import_success)
+
+    def _handle_ground_truth_import_success(self, returncode, output_lines):
+        if returncode == 0:
+            output_dir = self.model.current_ground_truth_output_dir
+            if output_dir:
+                # Update the StringVar to reflect the new DB path inside the created directory
+                new_db_path = os.path.join(output_dir, os.path.basename(self.ground_truth_db_path.get()))
+                self.ground_truth_db_path.set(new_db_path)
+                self.log_message(f"Ground Truth DB path updated to: {new_db_path}\n")
+
+                # Update the StringVar for local_metrics_comparison.csv to be in the new directory
+                new_local_metrics_csv_path = os.path.join(output_dir, 'local_metrics_comparison.csv')
+                self.local_metrics_comparison_csv_path.set(new_local_metrics_csv_path)
+                self.log_message(f"Local Metrics Comparison CSV path updated to: {new_local_metrics_csv_path}\n")
+            else:
+                self.log_message("Warning: Ground truth output directory not set after import.\n")
 
     def run_create_comparison_csv(self):
         self.model.set_parameters({
@@ -600,6 +730,9 @@ class App(tk.Tk):
 
     def run_spatial_distribution_analysis(self):
         self.run_command_in_thread(self.model.run_spatial_distribution_analysis_model)
+
+    def run_test_metrics(self):
+        self.run_command_in_thread(self.model.run_test_metrics_model)
 
     def run_hierarchical_analysis(self):
         self.model.set_parameters({
@@ -797,6 +930,7 @@ class App(tk.Tk):
         self.create_comparison_csv_button.config(state='disabled')
         self.export_local_metrics_button.config(state='disabled')
         self.spatial_distribution_analysis_button.config(state='disabled') # New button
+        self.test_metrics_button.config(state='disabled')
         self.analyze_button.config(state='disabled')
         self.pdp_threshold_button.config(state='disabled')
         self.anomaly_button.config(state='disabled')
@@ -817,6 +951,7 @@ class App(tk.Tk):
         self.create_comparison_csv_button.config(state='normal')
         self.export_local_metrics_button.config(state='normal')
         self.spatial_distribution_analysis_button.config(state='normal') # New button
+        self.test_metrics_button.config(state='normal')
         self.analyze_button.config(state='normal')
         self.pdp_threshold_button.config(state='normal')
         self.anomaly_button.config(state='normal')

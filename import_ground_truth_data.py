@@ -7,6 +7,8 @@ import re
 import os
 import cv2
 import numpy as np
+from scipy import ndimage
+from skimage.feature import graycomatrix, graycoprops
 
 def create_db_and_tables(db_path):
     """Creates the SQLite database and tables if they don't exist."""
@@ -119,6 +121,18 @@ def create_db_and_tables(db_path):
                 contrast_processed_block REAL,
                 sharpness_original_block REAL,
                 sharpness_processed_block REAL,
+                texture_original_block REAL,
+                texture_processed_block REAL,
+                noise_original_block REAL,
+                noise_processed_block REAL,
+                edges_original_block REAL,
+                edges_processed_block REAL,
+                artifact_ringing_original_block REAL,
+                artifact_ringing_processed_block REAL,
+                low_freq_ratio_original_block REAL,
+                low_freq_ratio_processed_block REAL,
+                high_freq_ratio_original_block REAL,
+                high_freq_ratio_processed_block REAL,
                 FOREIGN KEY (model_id, image_id) REFERENCES global_comparison_metrics(model_id, image_id)
             )
         """)
@@ -235,7 +249,13 @@ def insert_local_metrics(conn, df_local, model_id, image_id):
                'entropy_original_block', 'entropy_processed_block',
                'artifact_block_original_block', 'artifact_block_processed_block',
                'contrast_original_block', 'contrast_processed_block',
-               'sharpness_original_block', 'sharpness_processed_block']
+               'sharpness_original_block', 'sharpness_processed_block',
+               'texture_original_block', 'texture_processed_block',
+               'noise_original_block', 'noise_processed_block',
+               'edges_original_block', 'edges_processed_block',
+               'artifact_ringing_original_block', 'artifact_ringing_processed_block',
+               'low_freq_ratio_original_block', 'low_freq_ratio_processed_block',
+               'high_freq_ratio_original_block', 'high_freq_ratio_processed_block']
     
     # Filter df_local to only include columns that exist in the table schema
     df_local_filtered = df_local[[col for col in columns if col in df_local.columns]]
@@ -319,7 +339,279 @@ def detect_artifacts(image_gray):
     edge_pixels = image_gray[edge_region > 0]
     ringing = np.std(edge_pixels) if len(edge_pixels) > 0 else 0
 
-    return block_noise, ringing
+    return block_noise
+
+def calculate_texture(image_gray):
+    """テクスチャ分析 - GLCMベースの複合メトリクス（最高精度）
+
+    GLCMは学術的に最も信頼性の高いテクスチャ分析手法です。
+    複数の特徴量（コントラスト、均質性、エネルギー、相関）を統合します。
+    あらゆるサイズの画像/ブロックに対応します。
+    """
+    if image_gray.size == 0:
+        return 0.0
+
+    h, w = image_gray.shape
+
+    # 小さいブロック（< 4x4）の場合は標準偏差を使用
+    if h < 4 or w < 4:
+        return float(image_gray.std())
+
+    # GLCMベースのテクスチャ分析
+    # 距離1、4方向（0, 45, 90, 135度）で計算
+    try:
+        # GLCMは0-255の整数が必要
+        img_uint8 = image_gray.astype(np.uint8)
+
+        # 小さい画像の場合はレベル数を削減（計算の安定性向上）
+        levels = 32 if min(h, w) < 16 else 64
+
+        # 画像を適切なレベル数に量子化
+        img_quantized = (img_uint8 / 256.0 * levels).astype(np.uint8)
+
+        # GLCM計算（4方向の平均）
+        distances = [1]
+        angles = [0, np.pi/4, np.pi/2, 3*np.pi/4]
+        glcm = graycomatrix(img_quantized, distances=distances, angles=angles,
+                           levels=levels, symmetric=True, normed=True)
+
+        # 複数の特徴量を計算して統合
+        contrast = graycoprops(glcm, 'contrast')[0].mean()
+        homogeneity = graycoprops(glcm, 'homogeneity')[0].mean()
+        energy = graycoprops(glcm, 'energy')[0].mean()
+        correlation = graycoprops(glcm, 'correlation')[0].mean()
+
+        # テクスチャ複雑度 = 高コントラスト + 低均質性 + エネルギーとの関係
+        # より高い値 = より複雑なテクスチャ
+        texture_complexity = contrast * (1 - homogeneity) + (1 - energy) * 10
+
+        return float(texture_complexity)
+
+    except Exception as e:
+        # GLCMが失敗した場合はSobelベースにフォールバック
+        if h >= 3 and w >= 3:
+            sobel_x = cv2.Sobel(image_gray, cv2.CV_64F, 1, 0, ksize=3)
+            sobel_y = cv2.Sobel(image_gray, cv2.CV_64F, 0, 1, ksize=3)
+            return float(np.sqrt(sobel_x**2 + sobel_y**2).mean())
+        else:
+            return float(image_gray.std())
+
+def calculate_noise(image_gray):
+    """ノイズ推定 - 改良型高周波エネルギー法（あらゆるサイズ対応）
+
+    学術的に広く使用されるノイズ推定手法。
+    小さいブロックでも動作するよう適応的に調整。
+    """
+    if image_gray.size == 0:
+        return 0.0
+
+    h, w = image_gray.shape
+
+    # 非常に小さいブロック（< 4x4）の場合は標準偏差ベースのノイズ推定
+    if h < 4 or w < 4:
+        # ラプラシアンベースのノイズ推定（小さいブロック用）
+        laplacian = cv2.Laplacian(image_gray.astype(np.float32), cv2.CV_64F)
+        return float(np.abs(laplacian).mean())
+
+    try:
+        # 中〜大サイズ：周波数領域でのノイズ推定
+        # ブロックサイズに応じて高周波領域の割合を調整
+        img_float = np.float32(image_gray) / 255.0
+
+        # DCT変換
+        H = cv2.dct(img_float)
+
+        # 適応的な高周波領域の選択
+        # 小さいブロックでは高周波領域をより小さく設定
+        if min(h, w) < 16:
+            # 8x8などの小ブロック：右下の25%を高周波とする
+            threshold_ratio = 0.75
+        else:
+            # 大きい画像：右下の10%を高周波とする
+            threshold_ratio = 0.9
+
+        high_freq_h = int(h * threshold_ratio)
+        high_freq_w = int(w * threshold_ratio)
+
+        # 高周波成分の絶対値の合計（ノイズレベル）
+        noise_level = np.sum(np.abs(H[high_freq_h:, high_freq_w:]))
+
+        # サイズ正規化（ブロックサイズによる比較を可能にする）
+        noise_level = noise_level / (h * w)
+
+        return float(noise_level)
+
+    except Exception as e:
+        # フォールバック：ラプラシアンベース
+        laplacian = cv2.Laplacian(image_gray.astype(np.float32), cv2.CV_64F)
+        return float(np.abs(laplacian).mean())
+
+def calculate_edges(image_gray):
+    """エッジ検出 - Sobel勾配ベース（あらゆるサイズ対応）
+
+    Canny検出器より小さいブロックで安定。
+    勾配強度の平均を計算し、エッジ密度を推定。
+    """
+    if image_gray.size == 0:
+        return 0.0
+
+    h, w = image_gray.shape
+
+    # 非常に小さいブロック（< 3x3）の場合
+    if h < 3 or w < 3:
+        # 単純な差分ベースのエッジ推定
+        if h >= 2 and w >= 2:
+            diff_h = np.abs(np.diff(image_gray.astype(float), axis=0)).mean()
+            diff_w = np.abs(np.diff(image_gray.astype(float), axis=1)).mean()
+            return float((diff_h + diff_w) / 2)
+        else:
+            return 0.0
+
+    try:
+        # Sobel勾配ベースのエッジ検出（3x3以上で使用可能）
+        # Sobelフィルタ適用
+        sobel_x = cv2.Sobel(image_gray, cv2.CV_64F, 1, 0, ksize=3)
+        sobel_y = cv2.Sobel(image_gray, cv2.CV_64F, 0, 1, ksize=3)
+
+        # 勾配の大きさ
+        gradient_magnitude = np.sqrt(sobel_x**2 + sobel_y**2)
+
+        # エッジ強度の平均（パーセンテージ）
+        edge_density = (gradient_magnitude.mean() / 255.0) * 100
+
+        return float(edge_density)
+
+    except Exception as e:
+        # フォールバック：差分ベース
+        diff_h = np.abs(np.diff(image_gray.astype(float), axis=0)).mean()
+        diff_w = np.abs(np.diff(image_gray.astype(float), axis=1)).mean()
+        return float((diff_h + diff_w) / 2)
+
+def calculate_ringing(image_gray):
+    """リンギング検出 - 適応的エッジ周辺分散法（あらゆるサイズ対応）
+
+    圧縮アーティファクトの一種であるリンギング（エッジ周辺の振動）を検出。
+    ブロックサイズに応じて適応的にカーネルサイズを調整。
+    """
+    if image_gray.size == 0:
+        return 0.0
+
+    h, w = image_gray.shape
+
+    # 非常に小さいブロック（< 5x5）の場合
+    if h < 5 or w < 5:
+        # 小ブロックでは簡易的な局所分散を使用
+        # 画像全体の2次微分（ラプラシアン）の標準偏差でリンギングを推定
+        if h >= 3 and w >= 3:
+            laplacian = cv2.Laplacian(image_gray, cv2.CV_64F)
+            return float(np.std(laplacian))
+        else:
+            return 0.0
+
+    try:
+        # Sobel勾配ベースのエッジ検出（Cannyより安定）
+        sobel_x = cv2.Sobel(image_gray, cv2.CV_64F, 1, 0, ksize=3)
+        sobel_y = cv2.Sobel(image_gray, cv2.CV_64F, 0, 1, ksize=3)
+        gradient_magnitude = np.sqrt(sobel_x**2 + sobel_y**2)
+
+        # 適応的な閾値でエッジ検出
+        threshold = gradient_magnitude.mean() + gradient_magnitude.std()
+        edges = (gradient_magnitude > threshold).astype(np.uint8) * 255
+
+        # ブロックサイズに応じてカーネルサイズを調整
+        if min(h, w) < 16:
+            kernel_size = 3  # 小ブロック用
+            iterations = 1
+        else:
+            kernel_size = 5  # 大きい画像用
+            iterations = 2
+
+        kernel = np.ones((kernel_size, kernel_size), np.uint8)
+        edge_region = cv2.dilate(edges, kernel, iterations=iterations)
+
+        # エッジ領域のピクセルを取得
+        edge_pixels = image_gray[edge_region > 0]
+
+        # エッジ周辺の標準偏差（リンギングの指標）
+        if len(edge_pixels) > 0:
+            return float(np.std(edge_pixels))
+        else:
+            # エッジが検出されない場合は全体の2次微分を使用
+            laplacian = cv2.Laplacian(image_gray, cv2.CV_64F)
+            return float(np.std(laplacian))
+
+    except Exception as e:
+        # フォールバック：ラプラシアンの標準偏差
+        laplacian = cv2.Laplacian(image_gray, cv2.CV_64F)
+        return float(np.std(laplacian))
+
+def calculate_frequency_ratios(image_gray):
+    """周波数領域分析 - 適応的FFT法（あらゆるサイズ対応）
+
+    低周波/高周波エネルギー比を計算。
+    ブロックサイズに応じて適応的に周波数領域を分割。
+    """
+    if image_gray.size == 0:
+        return 0.0, 0.0  # low_freq_ratio, high_freq_ratio
+
+    h, w = image_gray.shape
+
+    # 非常に小さいブロック（< 4x4）の場合
+    if h < 4 or w < 4:
+        # FFTが意味を持たないので、簡易的な推定
+        # 標準偏差が大きい = 高周波成分が多い
+        std_val = image_gray.std()
+        mean_val = image_gray.mean()
+        if mean_val > 0:
+            variation_ratio = std_val / mean_val
+            # 変動が大きいほど高周波が多い
+            high_freq_ratio = min(variation_ratio, 1.0)
+            low_freq_ratio = 1.0 - high_freq_ratio
+            return float(low_freq_ratio), float(high_freq_ratio)
+        else:
+            return 0.5, 0.5
+
+    try:
+        # FFT計算
+        f_transform = np.fft.fft2(image_gray)
+        f_shift = np.fft.fftshift(f_transform)
+        magnitude = np.abs(f_shift)
+
+        center_h, center_w = h // 2, w // 2
+
+        # 適応的な半径設定
+        # 小さいブロックでは相対的に大きめの半径を使用
+        if min(h, w) < 16:
+            # 8x8などの小ブロック：半径を中心から40%程度に
+            radius = max(1, min(center_h, center_w) * 0.4)
+        else:
+            # 大きい画像：従来通り1/3
+            radius = min(center_h, center_w) // 3
+
+        # 円形マスクで低周波領域を定義
+        y, x = np.ogrid[:h, :w]
+        mask = (x - center_w)**2 + (y - center_h)**2 <= radius**2
+
+        low_freq_energy = np.sum(magnitude[mask])
+        high_freq_energy = np.sum(magnitude[~mask])
+        total_energy = low_freq_energy + high_freq_energy
+
+        if total_energy == 0:
+            return 0.5, 0.5
+
+        return float(low_freq_energy / total_energy), float(high_freq_energy / total_energy)
+
+    except Exception as e:
+        # フォールバック：標準偏差ベース
+        std_val = image_gray.std()
+        mean_val = image_gray.mean()
+        if mean_val > 0:
+            variation_ratio = std_val / mean_val
+            high_freq_ratio = min(variation_ratio, 1.0)
+            low_freq_ratio = 1.0 - high_freq_ratio
+            return float(low_freq_ratio), float(high_freq_ratio)
+        else:
+            return 0.5, 0.5
 
 def import_ground_truth_data(root_dir, db_path):
     """
@@ -399,7 +691,13 @@ def import_ground_truth_data(root_dir, db_path):
                     'entropy_original_block': [], 'entropy_processed_block': [],
                     'artifact_block_original_block': [], 'artifact_block_processed_block': [],
                     'contrast_original_block': [], 'contrast_processed_block': [],
-                    'sharpness_original_block': [], 'sharpness_processed_block': []
+                    'sharpness_original_block': [], 'sharpness_processed_block': [],
+                    'texture_original_block': [], 'texture_processed_block': [],
+                    'noise_original_block': [], 'noise_processed_block': [],
+                    'edges_original_block': [], 'edges_processed_block': [],
+                    'artifact_ringing_original_block': [], 'artifact_ringing_processed_block': [],
+                    'low_freq_ratio_original_block': [], 'low_freq_ratio_processed_block': [],
+                    'high_freq_ratio_original_block': [], 'high_freq_ratio_processed_block': []
                 }
 
                 # Iterate over each block
@@ -419,17 +717,29 @@ def import_ground_truth_data(root_dir, db_path):
 
                     # Calculate metrics for original block
                     new_columns['entropy_original_block'].append(calculate_entropy(block_original))
-                    block_noise_orig, _ = detect_artifacts(block_original)
-                    new_columns['artifact_block_original_block'].append(block_noise_orig)
+                    new_columns['artifact_block_original_block'].append(detect_artifacts(block_original)) # Only block_noise
                     new_columns['contrast_original_block'].append(calculate_contrast(block_original))
                     new_columns['sharpness_original_block'].append(calculate_sharpness(block_original))
+                    new_columns['texture_original_block'].append(calculate_texture(block_original))
+                    new_columns['noise_original_block'].append(calculate_noise(block_original))
+                    new_columns['edges_original_block'].append(calculate_edges(block_original))
+                    new_columns['artifact_ringing_original_block'].append(calculate_ringing(block_original))
+                    low_freq_orig, high_freq_orig = calculate_frequency_ratios(block_original)
+                    new_columns['low_freq_ratio_original_block'].append(low_freq_orig)
+                    new_columns['high_freq_ratio_original_block'].append(high_freq_orig)
 
                     # Calculate metrics for processed block
                     new_columns['entropy_processed_block'].append(calculate_entropy(block_processed))
-                    block_noise_proc, _ = detect_artifacts(block_processed)
-                    new_columns['artifact_block_processed_block'].append(block_noise_proc)
+                    new_columns['artifact_block_processed_block'].append(detect_artifacts(block_processed)) # Only block_noise
                     new_columns['contrast_processed_block'].append(calculate_contrast(block_processed))
                     new_columns['sharpness_processed_block'].append(calculate_sharpness(block_processed))
+                    new_columns['texture_processed_block'].append(calculate_texture(block_processed))
+                    new_columns['noise_processed_block'].append(calculate_noise(block_processed))
+                    new_columns['edges_processed_block'].append(calculate_edges(block_processed))
+                    new_columns['artifact_ringing_processed_block'].append(calculate_ringing(block_processed))
+                    low_freq_proc, high_freq_proc = calculate_frequency_ratios(block_processed)
+                    new_columns['low_freq_ratio_processed_block'].append(low_freq_proc)
+                    new_columns['high_freq_ratio_processed_block'].append(high_freq_proc)
 
                 # Add new columns to the DataFrame
                 for col_name, col_values in new_columns.items():
