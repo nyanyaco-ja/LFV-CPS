@@ -4,6 +4,9 @@ import json
 import argparse
 from pathlib import Path
 import re
+import os
+import cv2
+import numpy as np
 
 def create_db_and_tables(db_path):
     """Creates the SQLite database and tables if they don't exist."""
@@ -108,6 +111,14 @@ def create_db_and_tables(db_path):
                 pixel_x_start INTEGER,
                 pixel_y_end INTEGER,
                 pixel_x_end INTEGER,
+                entropy_original_block REAL,
+                entropy_processed_block REAL,
+                artifact_block_original_block REAL,
+                artifact_block_processed_block REAL,
+                contrast_original_block REAL,
+                contrast_processed_block REAL,
+                sharpness_original_block REAL,
+                sharpness_processed_block REAL,
                 FOREIGN KEY (model_id, image_id) REFERENCES global_comparison_metrics(model_id, image_id)
             )
         """)
@@ -220,7 +231,11 @@ def insert_local_metrics(conn, df_local, model_id, image_id):
 
     # Ensure column order matches table schema
     columns = ['model_id', 'image_id', 'row', 'col', 'local_ssim',
-               'pixel_y_start', 'pixel_x_start', 'pixel_y_end', 'pixel_x_end']
+               'pixel_y_start', 'pixel_x_start', 'pixel_y_end', 'pixel_x_end',
+               'entropy_original_block', 'entropy_processed_block',
+               'artifact_block_original_block', 'artifact_block_processed_block',
+               'contrast_original_block', 'contrast_processed_block',
+               'sharpness_original_block', 'sharpness_processed_block']
     
     # Filter df_local to only include columns that exist in the table schema
     df_local_filtered = df_local[[col for col in columns if col in df_local.columns]]
@@ -244,10 +259,71 @@ def insert_local_metrics(conn, df_local, model_id, image_id):
         print(f"Data causing error (first 5 rows): {data_to_insert[:5]}")
         raise
 
+def calculate_sharpness(image_gray):
+    """シャープネス（鮮鋭度）計算 - ラプラシアン分散法"""
+    laplacian = cv2.Laplacian(image_gray, cv2.CV_64F)
+    return laplacian.var()
+
+def calculate_contrast(image_gray):
+    """コントラスト計算 - RMS対比"""
+    return image_gray.std()
+
+def calculate_entropy(image_gray):
+    """エントロピー計算 - 情報量の指標"""
+    hist = cv2.calcHist([image_gray], [0], None, [256], [0, 256])
+    hist = hist.ravel() / hist.sum()
+    hist = hist[hist > 0]
+    return -np.sum(hist * np.log2(hist))
+
+def detect_artifacts(image_gray):
+    """アーティファクト検出 - ブロックノイズやリンギング"""
+    h, w = image_gray.shape
+    block_noise = 0
+
+    # --- Block Noise Detection ---
+    # This function is designed to work in two modes:
+    # 1. If the image is larger than a typical block (e.g., > 8x8), it measures
+    #    discontinuities across the 8x8 grid, which is standard for detecting
+    #    JPEG-like blocking artifacts in a larger image.
+    # 2. If the image is a single block itself (e.g., exactly 8x8, 16x16),
+    #    it calculates a general internal discontinuity metric as a heuristic
+    #    for block-level artifacts, since there are no internal 8x8 boundaries.
+
+    # Mode 1: Standard blockiness detection for larger images
+    if h > 8 or w > 8:
+        # Check for discontinuities along the 8x8 grid lines
+        for y in range(8, h, 8):
+            diff = np.abs(image_gray[y-1, :].astype(float) - image_gray[y, :].astype(float))
+            block_noise += np.mean(diff)
+        for x in range(8, w, 8):
+            diff = np.abs(image_gray[:, x-1].astype(float) - image_gray[:, x].astype(float))
+            block_noise += np.mean(diff)
+    
+    # Mode 2: Heuristic for single blocks (of any size >= 2x2)
+    elif h >= 2 and w >= 2:
+        # Heuristic: Calculate difference across the central vertical and horizontal lines
+        # to capture a measure of internal discontinuity for a single block.
+        center_y = h // 2
+        center_x = w // 2
+        v_diff = np.abs(image_gray[center_y - 1, :].astype(float) - image_gray[center_y, :].astype(float)).mean()
+        h_diff = np.abs(image_gray[:, center_x - 1].astype(float) - image_gray[:, center_x].astype(float)).mean()
+        block_noise = (h_diff + v_diff) / 2
+    
+    # For blocks smaller than 2x2, block_noise remains 0.
+
+    # --- Ringing Detection (same as before) ---
+    edges = cv2.Canny(image_gray, 100, 200)
+    kernel = np.ones((5, 5), np.uint8)
+    edge_region = cv2.dilate(edges, kernel, iterations=2)
+
+    edge_pixels = image_gray[edge_region > 0]
+    ringing = np.std(edge_pixels) if len(edge_pixels) > 0 else 0
+
+    return block_noise, ringing
+
 def import_ground_truth_data(root_dir, db_path):
     """
-    Traverses the directory structure, parses JSON/CSV files, and imports data into the DB.
-    Expected structure: root_dir/detailed_*/model_name/image_name/
+    Traverses the directory structure, calculates block-level metrics, and imports data into the DB.
     """
     root_path = Path(root_dir)
     if not root_path.is_dir():
@@ -262,17 +338,15 @@ def import_ground_truth_data(root_dir, db_path):
             print(f"Error: The selected directory '{root_dir}' is not a 'detailed_*' folder. Please select a directory that starts with 'detailed_'.")
             return
 
-        # Assume root_dir itself is the detailed_* directory to process
         current_detailed_dir = root_path
-
-        model_dirs = list(current_detailed_dir.glob('*')) # model_name directories
+        model_dirs = list(current_detailed_dir.glob('*'))
         if not model_dirs:
             print(f"No model directories found in {current_detailed_dir}")
             return
 
         for model_dir in model_dirs:
             model_id = model_dir.name
-            image_dirs = list(model_dir.glob('*')) # image_name directories
+            image_dirs = list(model_dir.glob('*'))
             if not image_dirs:
                 print(f"No image directories found in {model_dir}")
                 continue
@@ -282,23 +356,87 @@ def import_ground_truth_data(root_dir, db_path):
                 json_file = image_dir / 'analysis_results.json'
                 csv_file = image_dir / 'p6_local_quality_data.csv'
 
-                if not json_file.exists():
-                    print(f"Warning: {json_file} not found, skipping {image_id}")
-                    continue
-                if not csv_file.exists():
-                    print(f"Warning: {csv_file} not found, skipping {image_id}")
+                if not json_file.exists() or not csv_file.exists():
+                    print(f"Warning: JSON or CSV file not found in {image_dir}, skipping.")
                     continue
 
                 print(f"Processing {model_id}/{image_id}...")
-                
-                # Process JSON data
+
                 with open(json_file, 'r', encoding='utf-8') as f:
                     json_data = json.load(f)
+                
+                # Insert global metrics first
                 global_metrics_data = parse_json_data(json_data, model_id, image_id)
                 insert_global_metrics(conn, global_metrics_data)
 
-                # Process CSV data
+                # --- Start of Block-level Metric Calculation ---
                 df_local_data = pd.read_csv(csv_file)
+
+                # Get image paths from JSON data
+                original_img_path = json_data.get('original_path')
+                processed_img_path = json_data.get('image2_path')
+
+                if not original_img_path or not processed_img_path:
+                    print(f"Warning: Image paths not found in JSON for {image_id}, skipping block analysis.")
+                    continue
+                
+                # Construct absolute paths if they are relative
+                if not os.path.isabs(original_img_path):
+                    original_img_path = os.path.join(image_dir, original_img_path)
+                if not os.path.isabs(processed_img_path):
+                    processed_img_path = os.path.join(image_dir, processed_img_path)
+
+                # Load images
+                img_original = cv2.imread(original_img_path, cv2.IMREAD_GRAYSCALE)
+                img_processed = cv2.imread(processed_img_path, cv2.IMREAD_GRAYSCALE)
+
+                if img_original is None or img_processed is None:
+                    print(f"Warning: Could not read images for {image_id}, skipping block analysis.")
+                    continue
+                
+                # Prepare new columns
+                new_columns = {
+                    'entropy_original_block': [], 'entropy_processed_block': [],
+                    'artifact_block_original_block': [], 'artifact_block_processed_block': [],
+                    'contrast_original_block': [], 'contrast_processed_block': [],
+                    'sharpness_original_block': [], 'sharpness_processed_block': []
+                }
+
+                # Iterate over each block
+                for index, row in df_local_data.iterrows():
+                    y_start, y_end = int(row['pixel_y_start']), int(row['pixel_y_end'])
+                    x_start, x_end = int(row['pixel_x_start']), int(row['pixel_x_end'])
+
+                    # Crop blocks
+                    block_original = img_original[y_start:y_end, x_start:x_end]
+                    block_processed = img_processed[y_start:y_end, x_start:x_end]
+
+                    if block_original.size == 0 or block_processed.size == 0:
+                        # Append NaNs or default values if block is empty
+                        for col_list in new_columns.values():
+                            col_list.append(np.nan)
+                        continue
+
+                    # Calculate metrics for original block
+                    new_columns['entropy_original_block'].append(calculate_entropy(block_original))
+                    block_noise_orig, _ = detect_artifacts(block_original)
+                    new_columns['artifact_block_original_block'].append(block_noise_orig)
+                    new_columns['contrast_original_block'].append(calculate_contrast(block_original))
+                    new_columns['sharpness_original_block'].append(calculate_sharpness(block_original))
+
+                    # Calculate metrics for processed block
+                    new_columns['entropy_processed_block'].append(calculate_entropy(block_processed))
+                    block_noise_proc, _ = detect_artifacts(block_processed)
+                    new_columns['artifact_block_processed_block'].append(block_noise_proc)
+                    new_columns['contrast_processed_block'].append(calculate_contrast(block_processed))
+                    new_columns['sharpness_processed_block'].append(calculate_sharpness(block_processed))
+
+                # Add new columns to the DataFrame
+                for col_name, col_values in new_columns.items():
+                    df_local_data[col_name] = col_values
+                # --- End of Block-level Metric Calculation ---
+
+                # Insert enriched local data
                 insert_local_metrics(conn, df_local_data, model_id, image_id)
                     
         print(f"Data import complete for {root_dir} into {db_path}")

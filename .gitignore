@@ -8,3 +8,5 @@ anomaly_results_*.csv
 node_modules
 *.png
 node_modules/
+ground_truth_analysis.db
+local_metrics_comparison.csv
