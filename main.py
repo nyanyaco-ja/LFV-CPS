@@ -236,8 +236,27 @@ class AnalysisModel:
             return 1, []
         output_dir = self.current_ground_truth_output_dir
         self.log_message(f"Using ground truth analysis output directory: {output_dir}\n")
-        cmd = [sys.executable, 'analyze_spatial_distribution.py', '--output_dir', output_dir]
-        return self._run_command_internal(cmd)
+
+        # Step 1: Calculate difference metrics
+        input_csv = os.path.join(output_dir, 'local_metrics_comparison.csv')
+        diff_csv = os.path.join(output_dir, 'local_difference_metrics.csv')
+
+        self.log_message(f"Step 1: Calculating difference metrics from {input_csv}...\n")
+        cmd_diff = [sys.executable, 'calculate_difference_metrics.py',
+                    '--input_csv_path', input_csv,
+                    '--output_csv_path', diff_csv]
+        returncode_diff, output_diff = self._run_command_internal(cmd_diff)
+
+        if returncode_diff != 0:
+            self.log_message("Error: Failed to calculate difference metrics.\n")
+            return returncode_diff, output_diff
+
+        # Step 2: Analyze spatial distribution using the difference metrics
+        self.log_message(f"Step 2: Analyzing spatial distribution using {diff_csv}...\n")
+        cmd_spatial = [sys.executable, 'analyze_spatial_distribution.py',
+                       '--input_csv_path', diff_csv,
+                       '--output_dir', output_dir]
+        return self._run_command_internal(cmd_spatial)
 
     def run_test_metrics_model(self):
         """メトリクス計算関数のテストを実行"""
