@@ -43,6 +43,7 @@ class AnalysisModel:
         self.ground_truth_root_dir = params.get('ground_truth_root_dir')
         self.ground_truth_db_path = params.get('ground_truth_db_path')
         self.ground_truth_comparison_csv_path = params.get('ground_truth_comparison_csv_path')
+        self.local_metrics_comparison_csv_path = params.get('local_metrics_comparison_csv_path')
 
     def _run_command_internal(self, cmd):
         self.log_message(f"Running command: {' '.join(cmd)}\n")
@@ -210,6 +211,10 @@ class AnalysisModel:
         cmd = [sys.executable, 'create_comparison_csv.py', '--db_path', self.ground_truth_db_path, '--output_csv_path', self.ground_truth_comparison_csv_path]
         return self._run_command_internal(cmd)
 
+    def run_export_local_metrics_model(self):
+        cmd = [sys.executable, 'export_local_metrics.py', '--db_path', self.ground_truth_db_path, '--output_csv_path', self.local_metrics_comparison_csv_path]
+        return self._run_command_internal(cmd)
+
     def run_hierarchical_analysis_model(self, user_specified_dir):
         timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
         
@@ -298,6 +303,7 @@ class App(tk.Tk):
         self.ground_truth_root_dir = tk.StringVar()
         self.ground_truth_db_path = tk.StringVar(value=os.path.join(os.getcwd(), 'ground_truth_analysis.db'))
         self.ground_truth_comparison_csv_path = tk.StringVar(value=os.path.join(os.getcwd(), 'ground_truth_comparison.csv'))
+        self.local_metrics_comparison_csv_path = tk.StringVar(value=os.path.join(os.getcwd(), 'local_metrics_comparison.csv'))
         # NEW: Correlation Thresholds for Visualization
         self.strong_corr_threshold = tk.DoubleVar(value=0.7)
         self.moderate_corr_lower = tk.DoubleVar(value=0.4)
@@ -383,6 +389,10 @@ class App(tk.Tk):
         tk.Entry(ground_truth_frame_group, textvariable=self.ground_truth_db_path, width=80).grid(row=1, column=1, sticky='ew')
         tk.Button(ground_truth_frame_group, text="Browse...", command=self.browse_ground_truth_db_path).grid(row=1, column=2, padx=5)
 
+        tk.Label(ground_truth_frame_group, text="Local Metrics CSV Path:").grid(row=2, column=0, sticky='w', padx=5, pady=2)
+        tk.Entry(ground_truth_frame_group, textvariable=self.local_metrics_comparison_csv_path, width=80).grid(row=2, column=1, sticky='ew')
+        tk.Button(ground_truth_frame_group, text="Browse...", command=self.browse_local_metrics_comparison_csv).grid(row=2, column=2, padx=5)
+
         self.input_tab.grid_columnconfigure(0, weight=1) # Allow the LabelFrames to expand
         self.input_tab.grid_rowconfigure(0, weight=1)
         self.input_tab.grid_rowconfigure(1, weight=1)
@@ -394,6 +404,9 @@ class App(tk.Tk):
 
         self.create_comparison_csv_button = tk.Button(self.ground_truth_tab, text="比較CSVを生成", command=self.run_create_comparison_csv, width=40, height=2, bg='#C1FFDD')
         self.create_comparison_csv_button.pack(padx=5, pady=5)
+
+        self.export_local_metrics_button = tk.Button(self.ground_truth_tab, text="ローカルメトリクスCSVをエクスポート", command=self.run_export_local_metrics, width=40, height=2, bg='#C1FFDD')
+        self.export_local_metrics_button.pack(padx=5, pady=5)
         self.ground_truth_tab.grid_columnconfigure(0, weight=1) # Allow button to expand
 
         # Main Analysis Tab Content
@@ -535,9 +548,10 @@ class App(tk.Tk):
         if path:
             self.ground_truth_db_path.set(path)
 
-
-
-
+    def browse_local_metrics_comparison_csv(self):
+        path = filedialog.asksaveasfilename(title="Save Local Metrics Comparison CSV As", defaultextension=".csv", filetypes=[("CSV files", "*.csv"), ("All files", "*.*")])
+        if path:
+            self.local_metrics_comparison_csv_path.set(path)
 
     def browse_spatial_output_dir(self):
         path = filedialog.askdirectory(title="空間分析結果の出力ディレクトリを選択")
@@ -566,6 +580,13 @@ class App(tk.Tk):
             'ground_truth_comparison_csv_path': self.ground_truth_comparison_csv_path.get()
         })
         self.run_command_in_thread(self.model.run_create_comparison_csv_model)
+
+    def run_export_local_metrics(self):
+        self.model.set_parameters({
+            'ground_truth_db_path': self.ground_truth_db_path.get(),
+            'local_metrics_comparison_csv_path': self.local_metrics_comparison_csv_path.get()
+        })
+        self.run_command_in_thread(self.model.run_export_local_metrics_model)
 
     def run_hierarchical_analysis(self):
         self.model.set_parameters({
@@ -759,8 +780,9 @@ class App(tk.Tk):
 
     def disable_buttons(self):
         self.import_button.config(state='disabled')
-        self.import_ground_truth_button.config(state='disabled') # New button
+        self.import_ground_truth_button.config(state='disabled')
         self.create_comparison_csv_button.config(state='disabled')
+        self.export_local_metrics_button.config(state='disabled') # New button
         self.analyze_button.config(state='disabled')
         self.pdp_threshold_button.config(state='disabled')
         self.anomaly_button.config(state='disabled')
@@ -777,8 +799,9 @@ class App(tk.Tk):
 
     def enable_buttons(self):
         self.import_button.config(state='normal')
-        self.import_ground_truth_button.config(state='normal') # New button
+        self.import_ground_truth_button.config(state='normal')
         self.create_comparison_csv_button.config(state='normal')
+        self.export_local_metrics_button.config(state='normal') # New button
         self.analyze_button.config(state='normal')
         self.pdp_threshold_button.config(state='normal')
         self.anomaly_button.config(state='normal')
