@@ -10,3 +10,5 @@ node_modules
 node_modules/
 ground_truth_analysis.db
 local_metrics_comparison.csv
+local_difference_metrics.csv
+spatial_distribution_analysis.csv

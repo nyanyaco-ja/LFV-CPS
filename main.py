@@ -215,6 +215,13 @@ class AnalysisModel:
         cmd = [sys.executable, 'export_local_metrics.py', '--db_path', self.ground_truth_db_path, '--output_csv_path', self.local_metrics_comparison_csv_path]
         return self._run_command_internal(cmd)
 
+    def run_spatial_distribution_analysis_model(self):
+        timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+        output_dir = f"ground_truth_analysis_{timestamp}"
+        self.log_message(f"Creating output directory: {output_dir}\n")
+        cmd = [sys.executable, 'analyze_spatial_distribution.py', '--output_dir', output_dir]
+        return self._run_command_internal(cmd)
+
     def run_hierarchical_analysis_model(self, user_specified_dir):
         timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
         
@@ -407,6 +414,9 @@ class App(tk.Tk):
 
         self.export_local_metrics_button = tk.Button(self.ground_truth_tab, text="ローカルメトリクスCSVをエクスポート", command=self.run_export_local_metrics, width=40, height=2, bg='#C1FFDD')
         self.export_local_metrics_button.pack(padx=5, pady=5)
+
+        self.spatial_distribution_analysis_button = tk.Button(self.ground_truth_tab, text="空間分布分析を実行", command=self.run_spatial_distribution_analysis, width=40, height=2, bg='#C1FFDD')
+        self.spatial_distribution_analysis_button.pack(padx=5, pady=5)
         self.ground_truth_tab.grid_columnconfigure(0, weight=1) # Allow button to expand
 
         # Main Analysis Tab Content
@@ -587,6 +597,9 @@ class App(tk.Tk):
             'local_metrics_comparison_csv_path': self.local_metrics_comparison_csv_path.get()
         })
         self.run_command_in_thread(self.model.run_export_local_metrics_model)
+
+    def run_spatial_distribution_analysis(self):
+        self.run_command_in_thread(self.model.run_spatial_distribution_analysis_model)
 
     def run_hierarchical_analysis(self):
         self.model.set_parameters({
@@ -782,7 +795,8 @@ class App(tk.Tk):
         self.import_button.config(state='disabled')
         self.import_ground_truth_button.config(state='disabled')
         self.create_comparison_csv_button.config(state='disabled')
-        self.export_local_metrics_button.config(state='disabled') # New button
+        self.export_local_metrics_button.config(state='disabled')
+        self.spatial_distribution_analysis_button.config(state='disabled') # New button
         self.analyze_button.config(state='disabled')
         self.pdp_threshold_button.config(state='disabled')
         self.anomaly_button.config(state='disabled')
@@ -801,7 +815,8 @@ class App(tk.Tk):
         self.import_button.config(state='normal')
         self.import_ground_truth_button.config(state='normal')
         self.create_comparison_csv_button.config(state='normal')
-        self.export_local_metrics_button.config(state='normal') # New button
+        self.export_local_metrics_button.config(state='normal')
+        self.spatial_distribution_analysis_button.config(state='normal') # New button
         self.analyze_button.config(state='normal')
         self.pdp_threshold_button.config(state='normal')
         self.anomaly_button.config(state='normal')
