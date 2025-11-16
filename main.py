@@ -1,5 +1,5 @@
 import tkinter as tk
-from tkinter import filedialog, scrolledtext
+from tkinter import filedialog, scrolledtext, ttk
 import subprocess
 import threading
 import os
@@ -40,6 +40,9 @@ class AnalysisModel:
         self.moderate_corr_upper = params.get('moderate_corr_upper')
         self.comprehensive_analysis_dir = params.get('comprehensive_analysis_dir')
         self.current_hierarchical_output_dir = params.get('current_hierarchical_output_dir', self.current_hierarchical_output_dir)
+        self.ground_truth_root_dir = params.get('ground_truth_root_dir')
+        self.ground_truth_db_path = params.get('ground_truth_db_path')
+        self.ground_truth_comparison_csv_path = params.get('ground_truth_comparison_csv_path')
 
     def _run_command_internal(self, cmd):
         self.log_message(f"Running command: {' '.join(cmd)}\n")
@@ -199,6 +202,14 @@ class AnalysisModel:
 
         return self._run_command_internal(cmd)
 
+    def run_ground_truth_import(self):
+        cmd = [sys.executable, 'import_ground_truth_data.py', '--root_dir', self.ground_truth_root_dir, '--db_path', self.ground_truth_db_path]
+        return self._run_command_internal(cmd)
+
+    def run_create_comparison_csv_model(self):
+        cmd = [sys.executable, 'create_comparison_csv.py', '--db_path', self.ground_truth_db_path, '--output_csv_path', self.ground_truth_comparison_csv_path]
+        return self._run_command_internal(cmd)
+
     def run_hierarchical_analysis_model(self, user_specified_dir):
         timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
         
@@ -284,7 +295,10 @@ class App(tk.Tk):
         self.ranking_csv_path = tk.StringVar()
         self.feature_data_path = tk.StringVar()
         self.integrated_csv = tk.StringVar()
-        # NEW: Threshold variables
+        self.ground_truth_root_dir = tk.StringVar()
+        self.ground_truth_db_path = tk.StringVar(value=os.path.join(os.getcwd(), 'ground_truth_analysis.db'))
+        self.ground_truth_comparison_csv_path = tk.StringVar(value=os.path.join(os.getcwd(), 'ground_truth_comparison.csv'))
+        # NEW: Correlation Thresholds for Visualization
         self.strong_corr_threshold = tk.DoubleVar(value=0.7)
         self.moderate_corr_lower = tk.DoubleVar(value=0.4)
         self.moderate_corr_upper = tk.DoubleVar(value=0.7)
@@ -295,155 +309,196 @@ class App(tk.Tk):
         self.spatial_output_dir_var = tk.StringVar() # New variable for user-specified output dir
         self.comprehensive_analysis_dir_var = tk.StringVar() # For comprehensive analysis selection
 
-        # --- Widgets ---
-        input_frame = tk.Frame(self, padx=10, pady=10)
+        # --- Create Notebook and Tabs FIRST ---
+        self.notebook = ttk.Notebook(self)
+        self.notebook.grid(row=0, column=0, sticky='nsew', padx=5, pady=5)
 
-        # ... (existing input fields up to row 5)
-        tk.Label(input_frame, text="Local CSV Root Dir:").grid(row=0, column=0, sticky='w', padx=5, pady=2)
-        tk.Entry(input_frame, textvariable=self.local_dir, width=80).grid(row=0, column=1, sticky='ew')
-        tk.Button(input_frame, text="Browse...", command=self.browse_local_dir).grid(row=0, column=2, padx=5)
-        tk.Label(input_frame, text="Global CSV Path:").grid(row=1, column=0, sticky='w', padx=5, pady=2)
-        tk.Entry(input_frame, textvariable=self.global_csv, width=80).grid(row=1, column=1, sticky='ew')
-        tk.Button(input_frame, text="Browse...", command=self.browse_global_csv).grid(row=1, column=2, padx=5)
-        tk.Label(input_frame, text="Database Path:").grid(row=2, column=0, sticky='w', padx=5, pady=2)
-        tk.Entry(input_frame, textvariable=self.db_path, width=80).grid(row=2, column=1, sticky='ew')
-        tk.Label(input_frame, text="P-value Threshold (for Ranking):").grid(row=3, column=0, sticky='w', padx=5, pady=2)
-        tk.Entry(input_frame, textvariable=self.p_value_threshold, width=10).grid(row=3, column=1, sticky='w')
-        tk.Label(input_frame, text="Ranking CSV for Anomaly:").grid(row=4, column=0, sticky='w', padx=5, pady=2)
-        tk.Entry(input_frame, textvariable=self.ranking_csv_path, width=80).grid(row=4, column=1, sticky='ew')
-        tk.Button(input_frame, text="Browse...", command=self.browse_ranking_csv).grid(row=4, column=2, padx=5)
-        tk.Label(input_frame, text="Feature Data for Anomaly:").grid(row=5, column=0, sticky='w', padx=5, pady=2)
-        tk.Entry(input_frame, textvariable=self.feature_data_path, width=80).grid(row=5, column=1, sticky='ew')
-        tk.Button(input_frame, text="Browse...", command=self.browse_feature_data_csv).grid(row=5, column=2, padx=5)
+        self.input_tab = ttk.Frame(self.notebook)
+        self.ground_truth_tab = ttk.Frame(self.notebook)
+        self.main_analysis_tab = ttk.Frame(self.notebook)
+        self.debug_tab = ttk.Frame(self.notebook)
+        self.spatial_factor_tab = ttk.Frame(self.notebook)
 
-        # Integrated CSV for Visualization
-        tk.Label(input_frame, text="Integrated CSV for Viz:").grid(row=6, column=0, sticky='w', padx=5, pady=2)
-        tk.Entry(input_frame, textvariable=self.integrated_csv, width=80).grid(row=6, column=1, sticky='ew')
-        tk.Button(input_frame, text="Browse...", command=self.browse_integrated_csv).grid(row=6, column=2, padx=5)
+        self.notebook.add(self.input_tab, text="入力設定")
+        self.notebook.add(self.ground_truth_tab, text="グラウンドトゥルース")
+        self.notebook.add(self.main_analysis_tab, text="主要分析")
+        self.notebook.add(self.debug_tab, text="デバッグ/補助")
+        self.notebook.add(self.spatial_factor_tab, text="空間法則分析")
 
-        # NEW: Correlation Thresholds for Visualization
-        tk.Label(input_frame, text="Correlation Thresholds:").grid(row=7, column=0, sticky='w', padx=5, pady=2)
-        viz_threshold_frame = tk.Frame(input_frame)
-        viz_threshold_frame.grid(row=7, column=1, columnspan=2, sticky='w')
+        # --- Widgets for each tab ---
+        # Input Tab Content
+        # File/Directory Paths Group
+        file_paths_frame = ttk.LabelFrame(self.input_tab, text="ファイル/ディレクトリパス設定")
+        file_paths_frame.grid(row=0, column=0, columnspan=3, sticky='nsew', padx=5, pady=5)
+        file_paths_frame.grid_columnconfigure(1, weight=1) # Allow entry to expand
+
+        tk.Label(file_paths_frame, text="Local CSV Root Dir:").grid(row=0, column=0, sticky='w', padx=5, pady=2)
+        tk.Entry(file_paths_frame, textvariable=self.local_dir, width=80).grid(row=0, column=1, sticky='ew')
+        tk.Button(file_paths_frame, text="Browse...", command=self.browse_local_dir).grid(row=0, column=2, padx=5)
+        tk.Label(file_paths_frame, text="Global CSV Path:").grid(row=1, column=0, sticky='w', padx=5, pady=2)
+        tk.Entry(file_paths_frame, textvariable=self.global_csv, width=80).grid(row=1, column=1, sticky='ew')
+        tk.Button(file_paths_frame, text="Browse...", command=self.browse_global_csv).grid(row=1, column=2, padx=5)
+        tk.Label(file_paths_frame, text="Database Path:").grid(row=2, column=0, sticky='w', padx=5, pady=2)
+        tk.Entry(file_paths_frame, textvariable=self.db_path, width=80).grid(row=2, column=1, sticky='ew')
+
+        # Thresholds and Ranking/Feature Data Group
+        thresholds_frame = ttk.LabelFrame(self.input_tab, text="閾値とデータパス設定")
+        thresholds_frame.grid(row=1, column=0, columnspan=3, sticky='nsew', padx=5, pady=5)
+        thresholds_frame.grid_columnconfigure(1, weight=1) # Allow entry to expand
+
+        tk.Label(thresholds_frame, text="P-value Threshold (for Ranking):").grid(row=0, column=0, sticky='w', padx=5, pady=2)
+        tk.Entry(thresholds_frame, textvariable=self.p_value_threshold, width=10).grid(row=0, column=1, sticky='w')
+        tk.Label(thresholds_frame, text="Ranking CSV for Anomaly:").grid(row=1, column=0, sticky='w', padx=5, pady=2)
+        tk.Entry(thresholds_frame, textvariable=self.ranking_csv_path, width=80).grid(row=1, column=1, sticky='ew')
+        tk.Button(thresholds_frame, text="Browse...", command=self.browse_ranking_csv).grid(row=1, column=2, padx=5)
+        tk.Label(thresholds_frame, text="Feature Data for Anomaly:").grid(row=2, column=0, sticky='w', padx=5, pady=2)
+        tk.Entry(thresholds_frame, textvariable=self.feature_data_path, width=80).grid(row=2, column=1, sticky='ew')
+        tk.Button(thresholds_frame, text="Browse...", command=self.browse_feature_data_csv).grid(row=2, column=2, padx=5)
+        tk.Label(thresholds_frame, text="Integrated CSV for Viz:").grid(row=3, column=0, sticky='w', padx=5, pady=2)
+        tk.Entry(thresholds_frame, textvariable=self.integrated_csv, width=80).grid(row=3, column=1, sticky='ew')
+        tk.Button(thresholds_frame, text="Browse...", command=self.browse_integrated_csv).grid(row=3, column=2, padx=5)
+
+        # Correlation Thresholds for Visualization
+        correlation_thresholds_frame = ttk.LabelFrame(thresholds_frame, text="相関閾値") # Nested LabelFrame
+        correlation_thresholds_frame.grid(row=4, column=0, columnspan=3, sticky='ew', padx=5, pady=5)
         
-        tk.Label(viz_threshold_frame, text="Strong plots: |r| >=").pack(side='left')
-        tk.Entry(viz_threshold_frame, textvariable=self.strong_corr_threshold, width=5).pack(side='left', padx=(0, 10))
+        tk.Label(correlation_thresholds_frame, text="Strong plots: |r| >=").pack(side='left')
+        tk.Entry(correlation_thresholds_frame, textvariable=self.strong_corr_threshold, width=5).pack(side='left', padx=(0, 10))
         
-        tk.Label(viz_threshold_frame, text="Moderate plots:").pack(side='left')
-        tk.Entry(viz_threshold_frame, textvariable=self.moderate_corr_lower, width=5).pack(side='left')
-        tk.Label(viz_threshold_frame, text="<= |r| <").pack(side='left')
-        tk.Entry(viz_threshold_frame, textvariable=self.moderate_corr_upper, width=5).pack(side='left')
+        tk.Label(correlation_thresholds_frame, text="Moderate plots:").pack(side='left')
+        tk.Entry(correlation_thresholds_frame, textvariable=self.moderate_corr_lower, width=5).pack(side='left')
+        tk.Label(correlation_thresholds_frame, text="<= |r| <").pack(side='left')
+        tk.Entry(correlation_thresholds_frame, textvariable=self.moderate_corr_upper, width=5).pack(side='left')
 
-        input_frame.grid_columnconfigure(1, weight=1)
+        # Ground Truth Data Import Group
+        ground_truth_frame_group = ttk.LabelFrame(self.input_tab, text="グラウンドトゥルースデータ設定")
+        ground_truth_frame_group.grid(row=2, column=0, columnspan=3, sticky='nsew', padx=5, pady=5)
+        ground_truth_frame_group.grid_columnconfigure(1, weight=1) # Allow entry to expand
 
-        # Frame for main analysis buttons
-        main_analysis_frame = tk.LabelFrame(self, text="主要分析ステップ", padx=10, pady=10)
+        tk.Label(ground_truth_frame_group, text="Ground Truth Data Root Dir:").grid(row=0, column=0, sticky='w', padx=5, pady=2)
+        tk.Entry(ground_truth_frame_group, textvariable=self.ground_truth_root_dir, width=80).grid(row=0, column=1, sticky='ew')
+        tk.Button(ground_truth_frame_group, text="Browse...", command=self.browse_ground_truth_root_dir).grid(row=0, column=2, padx=5)
 
-        # Row 1: Steps 1-4
-        self.import_button = tk.Button(main_analysis_frame, text="1. Run Data Import", command=self.run_import, width=25, height=2)
+        tk.Label(ground_truth_frame_group, text="Ground Truth DB Path:").grid(row=1, column=0, sticky='w', padx=5, pady=2)
+        tk.Entry(ground_truth_frame_group, textvariable=self.ground_truth_db_path, width=80).grid(row=1, column=1, sticky='ew')
+        tk.Button(ground_truth_frame_group, text="Browse...", command=self.browse_ground_truth_db_path).grid(row=1, column=2, padx=5)
+
+        self.input_tab.grid_columnconfigure(0, weight=1) # Allow the LabelFrames to expand
+        self.input_tab.grid_rowconfigure(0, weight=1)
+        self.input_tab.grid_rowconfigure(1, weight=1)
+        self.input_tab.grid_rowconfigure(2, weight=1)
+
+        # Ground Truth Analysis Tab Content (This tab remains simple with just a button)
+        self.import_ground_truth_button = tk.Button(self.ground_truth_tab, text="グラウンドトゥルースデータインポート", command=self.run_import_ground_truth_data, width=40, height=2, bg='#C1FFDD')
+        self.import_ground_truth_button.pack(padx=5, pady=5)
+
+        self.create_comparison_csv_button = tk.Button(self.ground_truth_tab, text="比較CSVを生成", command=self.run_create_comparison_csv, width=40, height=2, bg='#C1FFDD')
+        self.create_comparison_csv_button.pack(padx=5, pady=5)
+        self.ground_truth_tab.grid_columnconfigure(0, weight=1) # Allow button to expand
+
+        # Main Analysis Tab Content
+        # Core Analysis Steps Group
+        core_analysis_frame = ttk.LabelFrame(self.main_analysis_tab, text="コア分析ステップ")
+        core_analysis_frame.grid(row=0, column=0, columnspan=4, sticky='nsew', padx=5, pady=5)
+        for i in range(4): core_analysis_frame.grid_columnconfigure(i, weight=1) # Allow buttons to expand
+
+        self.import_button = tk.Button(core_analysis_frame, text="1. Run Data Import", command=self.run_import, width=25, height=2)
         self.import_button.grid(row=0, column=0, padx=5, pady=2, sticky='ew')
-        self.analyze_button = tk.Button(main_analysis_frame, text="2. Run Analysis", command=self.run_analysis, width=25, height=2)
+        self.analyze_button = tk.Button(core_analysis_frame, text="2. Run Analysis", command=self.run_analysis, width=25, height=2)
         self.analyze_button.grid(row=0, column=1, padx=5, pady=2, sticky='ew')
-        self.pdp_threshold_button = tk.Button(main_analysis_frame, text="3. Run PDP Threshold Analysis", command=self.run_pdp_threshold_analysis, width=25, height=2)
+        self.pdp_threshold_button = tk.Button(core_analysis_frame, text="3. Run PDP Threshold Analysis", command=self.run_pdp_threshold_analysis, width=25, height=2)
         self.pdp_threshold_button.grid(row=0, column=2, padx=5, pady=2, sticky='ew')
-        self.anomaly_button = tk.Button(main_analysis_frame, text="4. Run Anomaly Detection", command=self.run_anomaly_detection, width=25, height=2)
+        self.anomaly_button = tk.Button(core_analysis_frame, text="4. Run Anomaly Detection", command=self.run_anomaly_detection, width=25, height=2)
         self.anomaly_button.grid(row=0, column=3, padx=5, pady=2, sticky='ew')
 
-        # Row 2: Steps 5-6
-        self.spatial_analysis_button = tk.Button(main_analysis_frame, text="5. Run Spatial Analysis", command=self.run_spatial_analysis, width=25, height=2)
-        self.spatial_analysis_button.grid(row=1, column=0, padx=5, pady=2, sticky='ew')
-        self.visualize_button = tk.Button(main_analysis_frame, text="6. Visualize Spatial Insights", command=self.run_visualize_insights, width=25, height=2)
-        self.visualize_button.grid(row=1, column=1, padx=5, pady=2, sticky='ew')
+        # Spatial Analysis Steps Group
+        spatial_analysis_frame_group = ttk.LabelFrame(self.main_analysis_tab, text="空間分析ステップ")
+        spatial_analysis_frame_group.grid(row=1, column=0, columnspan=4, sticky='nsew', padx=5, pady=5)
+        for i in range(4): spatial_analysis_frame_group.grid_columnconfigure(i, weight=1) # Allow buttons to expand
 
-        # Row 3: Step 7 (Comprehensive Analysis)
-        comprehensive_frame = tk.Frame(main_analysis_frame)
-        comprehensive_frame.grid(row=2, column=0, columnspan=4, pady=(5, 0), sticky='ew')
+        self.spatial_analysis_button = tk.Button(spatial_analysis_frame_group, text="5. Run Spatial Analysis", command=self.run_spatial_analysis, width=25, height=2)
+        self.spatial_analysis_button.grid(row=0, column=0, padx=5, pady=2, sticky='ew')
+        self.visualize_button = tk.Button(spatial_analysis_frame_group, text="6. Visualize Spatial Insights", command=self.run_visualize_insights, width=25, height=2)
+        self.visualize_button.grid(row=0, column=1, padx=5, pady=2, sticky='ew')
 
-        comprehensive_label = tk.Label(comprehensive_frame, text="Analysis Dir:")
+        # Comprehensive Analysis Group
+        comprehensive_analysis_frame_group = ttk.LabelFrame(self.main_analysis_tab, text="包括的分析")
+        comprehensive_analysis_frame_group.grid(row=2, column=0, columnspan=4, sticky='nsew', padx=5, pady=5)
+        comprehensive_analysis_frame_group.grid_columnconfigure(0, weight=1) # Allow entry to expand
+
+        comprehensive_label = tk.Label(comprehensive_analysis_frame_group, text="Analysis Dir:")
         comprehensive_label.pack(side=tk.LEFT, padx=(5, 2))
 
-        self.comprehensive_analysis_dir_var = tk.StringVar()
-        comprehensive_entry = tk.Entry(comprehensive_frame, textvariable=self.comprehensive_analysis_dir_var, state='readonly')
+        comprehensive_entry = tk.Entry(comprehensive_analysis_frame_group, textvariable=self.comprehensive_analysis_dir_var, state='readonly')
         comprehensive_entry.pack(side=tk.LEFT, expand=True, fill=tk.X)
 
-        comprehensive_select_button = tk.Button(comprehensive_frame, text="Select Dir", command=self.select_comprehensive_analysis_dir)
+        comprehensive_select_button = tk.Button(comprehensive_analysis_frame_group, text="Select Dir", command=self.select_comprehensive_analysis_dir)
         comprehensive_select_button.pack(side=tk.LEFT, padx=(2, 5))
 
-        self.comprehensive_analysis_button = tk.Button(main_analysis_frame, text="7. Run Comprehensive Multivariate Analysis", command=self.run_comprehensive_multivariate_analysis_gui, bg='#FFDDC1', height=2)
-        self.comprehensive_analysis_button.grid(row=3, column=0, columnspan=4, pady=5, sticky='ew')
+        self.comprehensive_analysis_button = tk.Button(comprehensive_analysis_frame_group, text="7. Run Comprehensive Multivariate Analysis", command=self.run_comprehensive_multivariate_analysis_gui, bg='#FFDDC1', height=2)
+        self.comprehensive_analysis_button.pack(fill='x', padx=5, pady=5)
 
-        # Configure columns to expand
-        for i in range(4):
-            main_analysis_frame.grid_columnconfigure(i, weight=1)
+        self.main_analysis_tab.grid_columnconfigure(0, weight=1) # Allow LabelFrames to expand
+        self.main_analysis_tab.grid_rowconfigure(0, weight=1)
+        self.main_analysis_tab.grid_rowconfigure(1, weight=1)
+        self.main_analysis_tab.grid_rowconfigure(2, weight=1)
 
-        # --- Debug/Auxiliary Functions ---
-        debug_frame = tk.LabelFrame(self, text="デバッグ/補助機能", padx=10, pady=10)
-
-        self.find_corr_button = tk.Button(debug_frame, text="Find Correlations (Debug)", command=self.run_find_correlations, width=25, height=2, bg="orange")
+        # Debug/Auxiliary Functions Tab Content
+        self.find_corr_button = tk.Button(self.debug_tab, text="Find Correlations (Debug)", command=self.run_find_correlations, width=25, height=2, bg="orange")
         self.find_corr_button.grid(row=0, column=0, padx=5, pady=2, sticky='ew')
 
-        self.find_significant_button = tk.Button(debug_frame, text="Find Significant Regressions", command=self.run_find_significant_regressions, width=25, height=2, bg="lightblue")
+        self.find_significant_button = tk.Button(self.debug_tab, text="Find Significant Regressions", command=self.run_find_significant_regressions, width=25, height=2, bg="lightblue")
         self.find_significant_button.grid(row=0, column=1, padx=5, pady=2, sticky='ew')
 
-        debug_frame.grid_columnconfigure(0, weight=1)
-        debug_frame.grid_columnconfigure(1, weight=1)
+        self.debug_tab.grid_columnconfigure(0, weight=1)
+        self.debug_tab.grid_columnconfigure(1, weight=1)
+        self.debug_tab.grid_rowconfigure(0, weight=1) # Row 0
 
-        # --- Spatial Factor Identification Analysis Section ---
-        spatial_factor_frame = tk.LabelFrame(self, text="空間法則の因子特定分析", padx=10, pady=10)
-
+        # Spatial Factor Identification Analysis Tab Content
         # Spatial Analysis Output Directory Selection
-        spatial_output_dir_frame = tk.Frame(spatial_factor_frame)
+        spatial_output_dir_frame = ttk.LabelFrame(self.spatial_factor_tab, text="空間分析出力設定")
         spatial_output_dir_frame.grid(row=0, column=0, columnspan=2, sticky='ew', pady=2)
+        spatial_output_dir_frame.grid_columnconfigure(1, weight=1)
+
         tk.Label(spatial_output_dir_frame, text="出力ディレクトリ:").grid(row=0, column=0, padx=5, sticky='w')
         tk.Entry(spatial_output_dir_frame, textvariable=self.spatial_output_dir_var, width=60).grid(row=0, column=1, sticky='ew')
         tk.Button(spatial_output_dir_frame, text="参照...", command=self.browse_spatial_output_dir).grid(row=0, column=2, padx=5)
-        spatial_output_dir_frame.grid_columnconfigure(1, weight=1)
 
-        self.hierarchical_analysis_button = tk.Button(spatial_factor_frame, text="ステップ1: 階層分析とヒートマップ生成", command=self.run_hierarchical_analysis, width=35, height=2)
-        self.hierarchical_analysis_button.grid(row=1, column=0, padx=5, pady=2, sticky='ew')
+        # Spatial Analysis Pipeline Steps
+        spatial_pipeline_frame = ttk.LabelFrame(self.spatial_factor_tab, text="空間分析パイプライン")
+        spatial_pipeline_frame.grid(row=1, column=0, columnspan=2, sticky='nsew', padx=5, pady=5)
+        spatial_pipeline_frame.grid_columnconfigure(0, weight=1)
+        spatial_pipeline_frame.grid_columnconfigure(1, weight=1)
 
-        self.visualize_distribution_button = tk.Button(spatial_factor_frame, text="ステップ2: 空間分布の可視化", command=self.run_visualize_hierarchical_distribution, width=30, height=2, state='disabled')
-        self.visualize_distribution_button.grid(row=1, column=1, padx=5, pady=2, sticky='ew')
+        self.hierarchical_analysis_button = tk.Button(spatial_pipeline_frame, text="ステップ1: 階層分析とヒートマップ生成", command=self.run_hierarchical_analysis, width=35, height=2)
+        self.hierarchical_analysis_button.grid(row=0, column=0, padx=5, pady=2, sticky='ew')
 
-        self.analyze_tendency_button = tk.Button(spatial_factor_frame, text="ステップ3: 空間的傾向の数値分析", command=self.run_analyze_spatial_tendency, width=30, height=2, state='disabled')
-        self.analyze_tendency_button.grid(row=2, column=0, padx=5, pady=2, sticky='ew')
+        self.visualize_distribution_button = tk.Button(spatial_pipeline_frame, text="ステップ2: 空間分布の可視化", command=self.run_visualize_hierarchical_distribution, width=30, height=2, state='disabled')
+        self.visualize_distribution_button.grid(row=0, column=1, padx=5, pady=2, sticky='ew')
 
-        self.identify_factors_button = tk.Button(spatial_factor_frame, text="ステップ4: 空間的傾向因子の特定", command=self.run_identify_spatial_factors, width=30, height=2, state='disabled')
-        self.identify_factors_button.grid(row=2, column=1, padx=5, pady=2, sticky='ew')
+        self.analyze_tendency_button = tk.Button(spatial_pipeline_frame, text="ステップ3: 空間的傾向の数値分析", command=self.run_analyze_spatial_tendency, width=30, height=2, state='disabled')
+        self.analyze_tendency_button.grid(row=1, column=0, padx=5, pady=2, sticky='ew')
 
-        self.generate_factor_map_button = tk.Button(spatial_factor_frame, text="ステップ5: 空間法則の因子マップ生成", command=self.run_generate_factor_map, width=35, height=2, state='disabled')
-        self.generate_factor_map_button.grid(row=3, column=0, columnspan=2, padx=5, pady=2, sticky='ew')
+        self.identify_factors_button = tk.Button(spatial_pipeline_frame, text="ステップ4: 空間的傾向因子の特定", command=self.run_identify_spatial_factors, width=30, height=2, state='disabled')
+        self.identify_factors_button.grid(row=1, column=1, padx=5, pady=2, sticky='ew')
 
-        spatial_factor_frame.grid_columnconfigure(0, weight=1)
-        spatial_factor_frame.grid_columnconfigure(1, weight=1)
+        self.generate_factor_map_button = tk.Button(spatial_pipeline_frame, text="ステップ5: 空間法則の因子マップ生成", command=self.run_generate_factor_map, width=35, height=2, state='disabled')
+        self.generate_factor_map_button.grid(row=2, column=0, columnspan=2, padx=5, pady=2, sticky='ew')
+
+        self.spatial_factor_tab.grid_columnconfigure(0, weight=1)
+        self.spatial_factor_tab.grid_rowconfigure(0, weight=0) # Output dir frame should not expand vertically as much
+        self.spatial_factor_tab.grid_rowconfigure(1, weight=1) # Pipeline frame should expand vertically
 
         # Frame for output
         output_frame = tk.Frame(self, padx=10, pady=10)
         self.output_text = scrolledtext.ScrolledText(output_frame, wrap=tk.WORD, state='disabled')
         self.output_text.pack(fill='both', expand=True)
+        output_frame.grid(row=0, column=1, rowspan=1, sticky='nsew', padx=5, pady=5)
 
-        # Configure grid weights for resizing
-        # Left column (column 0) for input, analysis, debug, spatial frames
-        self.grid_columnconfigure(0, weight=1) # Left column expands horizontally
-        # Right column (column 1) for output_frame
-        self.grid_columnconfigure(1, weight=1) # Right column expands horizontally
-
-        # Configure row weights for resizing in the left column
-        # All rows in the left column should expand equally to fill vertical space
-        self.grid_rowconfigure(0, weight=1) # input_frame
-        self.grid_rowconfigure(1, weight=1) # main_analysis_frame
-        self.grid_rowconfigure(2, weight=1) # debug_frame
-        self.grid_rowconfigure(3, weight=1) # spatial_factor_frame
-        # output_frame spans all rows in column 1, its vertical expansion is handled by column 1's weight and sticky
-
-        # Place frames using grid
-        input_frame.grid(row=0, column=0, sticky='nsew', padx=5, pady=5)
-        main_analysis_frame.grid(row=1, column=0, sticky='nsew', padx=5, pady=5)
-        debug_frame.grid(row=2, column=0, sticky='nsew', padx=5, pady=5)
-        spatial_factor_frame.grid(row=3, column=0, sticky='nsew', padx=5, pady=5)
-        
-        # Place output_frame in the right column, spanning all rows
-        output_frame.grid(row=0, column=1, rowspan=4, sticky='nsew', padx=5, pady=5)
+        # Configure grid weights for main window resizing
+        self.grid_columnconfigure(0, weight=1) # Left column expands horizontally (for notebook)
+        self.grid_columnconfigure(1, weight=1) # Right column expands horizontally (for output_frame)
+        self.grid_rowconfigure(0, weight=1) # Notebook and output_frame row
 
     def browse_local_dir(self):
         path = filedialog.askdirectory(title="Select Local CSV Root Directory")
@@ -470,6 +525,20 @@ class App(tk.Tk):
         if path:
             self.integrated_csv.set(path)
 
+    def browse_ground_truth_root_dir(self):
+        path = filedialog.askdirectory(title="グラウンドトゥルースデータを含むdetailed_*フォルダを選択")
+        if path:
+            self.ground_truth_root_dir.set(path)
+
+    def browse_ground_truth_db_path(self):
+        path = filedialog.asksaveasfilename(title="Save Ground Truth Database As", defaultextension=".db", filetypes=[("SQLite Database", "*.db"), ("All files", "*.*")])
+        if path:
+            self.ground_truth_db_path.set(path)
+
+
+
+
+
     def browse_spatial_output_dir(self):
         path = filedialog.askdirectory(title="空間分析結果の出力ディレクトリを選択")
         if path:
@@ -483,6 +552,20 @@ class App(tk.Tk):
             'db_path': self.db_path.get()
         })
         self.run_command_in_thread(self.model.run_import_analysis)
+
+    def run_import_ground_truth_data(self):
+        self.model.set_parameters({
+            'ground_truth_root_dir': self.ground_truth_root_dir.get(),
+            'ground_truth_db_path': self.ground_truth_db_path.get()
+        })
+        self.run_command_in_thread(self.model.run_ground_truth_import)
+
+    def run_create_comparison_csv(self):
+        self.model.set_parameters({
+            'ground_truth_db_path': self.ground_truth_db_path.get(),
+            'ground_truth_comparison_csv_path': self.ground_truth_comparison_csv_path.get()
+        })
+        self.run_command_in_thread(self.model.run_create_comparison_csv_model)
 
     def run_hierarchical_analysis(self):
         self.model.set_parameters({
@@ -676,6 +759,8 @@ class App(tk.Tk):
 
     def disable_buttons(self):
         self.import_button.config(state='disabled')
+        self.import_ground_truth_button.config(state='disabled') # New button
+        self.create_comparison_csv_button.config(state='disabled')
         self.analyze_button.config(state='disabled')
         self.pdp_threshold_button.config(state='disabled')
         self.anomaly_button.config(state='disabled')
@@ -692,6 +777,8 @@ class App(tk.Tk):
 
     def enable_buttons(self):
         self.import_button.config(state='normal')
+        self.import_ground_truth_button.config(state='normal') # New button
+        self.create_comparison_csv_button.config(state='normal')
         self.analyze_button.config(state='normal')
         self.pdp_threshold_button.config(state='normal')
         self.anomaly_button.config(state='normal')
