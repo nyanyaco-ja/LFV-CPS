@@ -45,6 +45,7 @@ class AnalysisModel:
         self.ground_truth_db_path = params.get('ground_truth_db_path')
         self.ground_truth_comparison_csv_path = params.get('ground_truth_comparison_csv_path')
         self.local_metrics_comparison_csv_path = params.get('local_metrics_comparison_csv_path')
+        self.current_ground_truth_output_dir = params.get('current_ground_truth_output_dir', self.current_ground_truth_output_dir)
 
     def _run_command_internal(self, cmd):
         self.log_message(f"Running command: {' '.join(cmd)}\n")
@@ -440,6 +441,7 @@ class App(tk.Tk):
         self.ground_truth_db_path = tk.StringVar(value=os.path.join(os.getcwd(), 'ground_truth_analysis.db'))
         self.ground_truth_comparison_csv_path = tk.StringVar(value=os.path.join(os.getcwd(), 'ground_truth_comparison.csv'))
         self.local_metrics_comparison_csv_path = tk.StringVar(value=os.path.join(os.getcwd(), 'local_metrics_comparison.csv'))
+        self.ground_truth_analysis_dir = tk.StringVar()  # For spatial distribution analysis
         # NEW: Correlation Thresholds for Visualization
         self.strong_corr_threshold = tk.DoubleVar(value=0.7)
         self.moderate_corr_lower = tk.DoubleVar(value=0.4)
@@ -528,6 +530,10 @@ class App(tk.Tk):
         tk.Label(ground_truth_frame_group, text="Local Metrics CSV Path:").grid(row=2, column=0, sticky='w', padx=5, pady=2)
         tk.Entry(ground_truth_frame_group, textvariable=self.local_metrics_comparison_csv_path, width=80).grid(row=2, column=1, sticky='ew')
         tk.Button(ground_truth_frame_group, text="Browse...", command=self.browse_local_metrics_comparison_csv).grid(row=2, column=2, padx=5)
+
+        tk.Label(ground_truth_frame_group, text="Analysis Output Dir (ground_truth_analysis_*):").grid(row=3, column=0, sticky='w', padx=5, pady=2)
+        tk.Entry(ground_truth_frame_group, textvariable=self.ground_truth_analysis_dir, width=80).grid(row=3, column=1, sticky='ew')
+        tk.Button(ground_truth_frame_group, text="Browse...", command=self.browse_ground_truth_analysis_dir).grid(row=3, column=2, padx=5)
 
         self.input_tab.grid_columnconfigure(0, weight=1) # Allow the LabelFrames to expand
         self.input_tab.grid_rowconfigure(0, weight=1)
@@ -695,6 +701,11 @@ class App(tk.Tk):
         if path:
             self.local_metrics_comparison_csv_path.set(path)
 
+    def browse_ground_truth_analysis_dir(self):
+        path = filedialog.askdirectory(title="ground_truth_analysis_*フォルダを選択")
+        if path:
+            self.ground_truth_analysis_dir.set(path)
+
     def browse_spatial_output_dir(self):
         path = filedialog.askdirectory(title="空間分析結果の出力ディレクトリを選択")
         if path:
@@ -730,6 +741,10 @@ class App(tk.Tk):
                 new_local_metrics_csv_path = os.path.join(output_dir, 'local_metrics_comparison.csv')
                 self.local_metrics_comparison_csv_path.set(new_local_metrics_csv_path)
                 self.log_message(f"Local Metrics Comparison CSV path updated to: {new_local_metrics_csv_path}\n")
+
+                # Update the ground_truth_analysis_dir for spatial distribution analysis
+                self.ground_truth_analysis_dir.set(output_dir)
+                self.log_message(f"Ground Truth Analysis Directory updated to: {output_dir}\n")
             else:
                 self.log_message("Warning: Ground truth output directory not set after import.\n")
 
@@ -747,7 +762,59 @@ class App(tk.Tk):
         })
         self.run_command_in_thread(self.model.run_export_local_metrics_model)
 
+    def find_latest_ground_truth_analysis_dir(self):
+        """カレントディレクトリから最新の ground_truth_analysis_* フォルダを検索"""
+        import glob
+        pattern = os.path.join(os.getcwd(), 'ground_truth_analysis_*')
+        dirs = glob.glob(pattern)
+        if not dirs:
+            return None
+        # タイムスタンプでソート（最新が最後）
+        dirs.sort()
+        return dirs[-1]
+
     def run_spatial_distribution_analysis(self):
+        """空間分布分析を実行（フォルダ自動検出機能付き）"""
+        analysis_dir = self.ground_truth_analysis_dir.get().strip()
+
+        # フォルダが設定されていない場合、最新フォルダを自動検出
+        if not analysis_dir:
+            latest_dir = self.find_latest_ground_truth_analysis_dir()
+            if latest_dir:
+                # 確認ダイアログを表示
+                from tkinter import messagebox
+                response = messagebox.askyesnocancel(
+                    "フォルダ自動検出",
+                    f"以下の最新フォルダが見つかりました:\n\n{latest_dir}\n\nこのフォルダで実行しますか？\n\n"
+                    f"「はい」: このフォルダで実行\n"
+                    f"「いいえ」: フォルダを再選択\n"
+                    f"「キャンセル」: 実行を中止"
+                )
+                if response is True:  # Yes
+                    self.ground_truth_analysis_dir.set(latest_dir)
+                    analysis_dir = latest_dir
+                elif response is False:  # No
+                    # フォルダ選択ダイアログを表示
+                    self.browse_ground_truth_analysis_dir()
+                    analysis_dir = self.ground_truth_analysis_dir.get().strip()
+                    if not analysis_dir:
+                        self.log_message("エラー: フォルダが選択されませんでした。\n")
+                        return
+                else:  # Cancel
+                    self.log_message("空間分布分析を中止しました。\n")
+                    return
+            else:
+                from tkinter import messagebox
+                messagebox.showerror("エラー", "ground_truth_analysis_* フォルダが見つかりません。\n"
+                                              "先にグラウンドトゥルースデータインポートを実行するか、\n"
+                                              "入力設定タブでフォルダを手動で選択してください。")
+                return
+
+        # モデルにパラメータを設定
+        self.model.set_parameters({
+            'current_ground_truth_output_dir': analysis_dir
+        })
+
         self.run_command_in_thread(self.model.run_spatial_distribution_analysis_model)
 
     def run_test_metrics(self):

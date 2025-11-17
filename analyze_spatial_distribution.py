@@ -56,7 +56,7 @@ def analyze_spatial_distribution(input_csv_path, output_dir):
 
     # Combine results and display
     final_results_df = pd.concat(all_results, ignore_index=True)
-    
+
     # Reorder columns for better readability
     id_cols = ['model_id', 'image_id', 'block_type']
     final_results_df = final_results_df[id_cols + [col for col in final_results_df.columns if col not in id_cols]]
@@ -64,12 +64,48 @@ def analyze_spatial_distribution(input_csv_path, output_dir):
     print("\n--- Spatial Distribution Analysis Results (Mean of Deltas) ---")
     print(final_results_df.to_string())
 
-    # Optional: Save to a new CSV
+    # Save aggregated results (mean values)
     output_csv_path = os.path.join(output_dir, 'spatial_distribution_analysis.csv')
-    print(f"\nSaving analysis results to {output_csv_path}...")
+    print(f"\nSaving aggregated analysis results to {output_csv_path}...")
     os.makedirs(output_dir, exist_ok=True)
     final_results_df.to_csv(output_csv_path, index=False)
-    print(f"Successfully saved analysis to {output_csv_path}")
+    print(f"Successfully saved aggregated analysis to {output_csv_path}")
+
+    # Also save detailed block-level data with block_type classification
+    print(f"\nPreparing detailed block-level data with block_type classification...")
+
+    # Re-process the original data to add block_type to each row
+    detailed_data = []
+    grouped = df.groupby(['model_id', 'image_id'])
+
+    for (model_id, image_id), group in grouped:
+        max_row = group['row'].max()
+        max_col = group['col'].max()
+
+        # Classify each block
+        def classify_block(row):
+            if row['row'] == 0 or row['row'] == max_row or row['col'] == 0 or row['col'] == max_col:
+                return 'boundary'
+            else:
+                return 'center'
+
+        group_copy = group.copy()
+        group_copy['block_type'] = group_copy.apply(classify_block, axis=1)
+        detailed_data.append(group_copy)
+
+    detailed_df = pd.concat(detailed_data, ignore_index=True)
+
+    # Reorder columns for better readability
+    id_cols_detailed = ['model_id', 'image_id', 'row', 'col', 'block_type']
+    remaining_cols = [col for col in detailed_df.columns if col not in id_cols_detailed]
+    detailed_df = detailed_df[id_cols_detailed + remaining_cols]
+
+    # Save detailed block-level data
+    detailed_csv_path = os.path.join(output_dir, 'spatial_distribution_detailed.csv')
+    print(f"Saving detailed block-level data to {detailed_csv_path}...")
+    detailed_df.to_csv(detailed_csv_path, index=False)
+    print(f"Successfully saved detailed block-level data to {detailed_csv_path}")
+    print(f"Total blocks: {len(detailed_df)}, Boundary: {(detailed_df['block_type']=='boundary').sum()}, Center: {(detailed_df['block_type']=='center').sum()}")
 
 
 def main():
