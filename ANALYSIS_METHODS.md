@@ -375,6 +375,182 @@ pip install opencv-python numpy pandas scipy scikit-image
 
 ---
 
+## LFV（局所破綻）検出
+
+### LFV定義
+
+LFV（Local Failure Verification）は、AI処理により**局所的に品質が著しく劣化したブロック**を指します。
+
+**検出条件:**
+```
+LFV = (local_ssim < ssim_threshold) AND
+      (delta_artifact_block > artifact_threshold OR
+       delta_noise > noise_threshold OR
+       delta_ringing > artifact_threshold × 0.5)
+```
+
+**論理:**
+1. **SSIM が低い**（構造的類似度が低い = 劣化が大きい）
+2. **かつ、以下のいずれかが真:**
+   - **delta_artifact_block > threshold**: アーティファクトが増加している
+   - **delta_noise > threshold**: ノイズが増加している
+   - **delta_ringing > threshold × 0.5**: リンギングが増加している
+
+---
+
+### デフォルト閾値と設定根拠
+
+#### 1. SSIM閾値: 0.7
+
+**根拠:**
+- SSIM論文（Wang et al., 2004）における品質分類:
+  - SSIM ≥ 0.95: **Excellent** (優秀)
+  - 0.8 ≤ SSIM < 0.95: **Good** (良好)
+  - 0.7 ≤ SSIM < 0.8: **Fair** (普通)
+  - **SSIM < 0.7: Poor (明確に劣化が見える)**
+
+- 学術的根拠:
+  - SSIMは人間の視覚特性に基づく構造的類似度指標
+  - 0.7未満は一般的に「知覚可能な劣化」とされる
+  - 保守的な設定で、確実にLFVとみなせる領域を抽出
+
+**設定指針:**
+```
+より厳格: SSIM < 0.6 (深刻な破綻のみ)
+標準:     SSIM < 0.7 (明確な劣化)
+より緩和: SSIM < 0.8 (軽微な劣化も含む)
+```
+
+---
+
+#### 2. Artifact Threshold: 5.0
+
+**根拠:**
+- ブロッキングアーティファクトの平均差分値
+- 経験的基準（JPEG品質評価の実践的閾値）:
+  - artifact_block < 2.0: ほぼ知覚不可
+  - 2.0 ≤ artifact < 5.0: 軽微なアーティファクト
+  - **5.0 ≤ artifact: 明確に知覚可能なブロッキング**
+
+- 測定方法:
+  - 8x8ブロック境界での輝度値の不連続性
+  - 値が大きいほどブロック状のアーティファクトが顕著
+
+**設定指針:**
+```
+より厳格: Artifact > 10.0 (非常に顕著)
+標準:     Artifact > 5.0  (明確に知覚可能)
+より緩和: Artifact > 3.0  (検出感度高)
+```
+
+---
+
+#### 3. Noise増加閾値: 0.05
+
+**根拠:**
+- 正規化されたノイズレベルの差分
+- delta_noise > 0.05 = 元画像に比べ**5%以上のノイズ増加**
+- 視覚的に検出可能なノイズレベル
+
+- 測定方法:
+  - DCT高周波成分のエネルギー変化
+  - サイズ正規化済み（ブロックサイズに依存しない）
+
+**設定指針:**
+```
+より厳格: ΔNoise > 0.1  (10%以上の増加)
+標準:     ΔNoise > 0.05 (5%以上の増加)
+より緩和: ΔNoise > 0.03 (3%以上の増加)
+```
+
+---
+
+### LFV抽出結果の解釈
+
+#### 出力ファイル
+
+1. **lfv_blocks.csv**
+   - 全LFVブロックの詳細データ
+   - カラム: model_id, image_id, row, col, block_type, local_ssim, 全メトリクス
+
+2. **lfv_summary.csv**
+   - LFV統計サマリー
+   - LFV率、境界偏り、使用した閾値など
+
+3. **lfv_by_image.csv**
+   - 画像ごとのLFV統計
+   - モデル・画像ごとのLFV発生率
+
+#### 重要な指標
+
+**LFV Rate (LFV率)**
+```
+LFV率 = LFVブロック数 / 総ブロック数 × 100
+```
+- 15%以下: 良好
+- 15-30%: 注意が必要
+- 30%以上: 深刻な劣化
+
+**Boundary Bias Ratio (境界偏り率)**
+```
+Boundary Bias = 境界LFV率 / 中央LFV率
+```
+- 1.0: 偏りなし
+- 1.5以上: 境界に偏り（空間法則の証拠）
+- 2.0以上: 強い境界偏り
+
+#### 空間法則の検証
+
+LFVが境界に集中している場合、以下を示唆：
+1. **エッジ処理の問題**: 境界処理アルゴリズムの劣化
+2. **圧縮アーティファクト**: ブロック境界での不連続性
+3. **パディングの影響**: 画像端での処理の違い
+
+---
+
+### 使用例
+
+#### GUI操作
+1. **入力設定タブ** → **LFV検出閾値**で閾値を調整（必要に応じて）
+2. **グラウンドトゥルースタブ** → **「LFV（局所破綻）ブロック抽出」**ボタンをクリック
+3. 結果を確認：`ground_truth_analysis_*/lfv_summary.csv`
+
+#### コマンドライン
+```bash
+python extract_lfv_blocks.py \
+  --input_csv_path ground_truth_analysis_*/spatial_distribution_detailed.csv \
+  --output_dir ground_truth_analysis_* \
+  --ssim_threshold 0.7 \
+  --artifact_threshold 5.0 \
+  --noise_threshold 0.05
+```
+
+#### 結果例
+
+```
+LFV Detection Results:
+Total Blocks:     12,800
+LFV Blocks:       1,920 (15.00%)
+Non-LFV Blocks:   10,880 (85.00%)
+
+Spatial Distribution of LFV:
+  Boundary LFV:   1,536 (80.00%)
+  Center LFV:     384 (20.00%)
+
+LFV Rate by Region:
+  Boundary LFV Rate: 30.00% (1536/5120)
+  Center LFV Rate:   5.00% (384/7680)
+  Boundary Bias Ratio: 6.00x
+  → Strong boundary bias detected! (境界部に6.0倍集中)
+```
+
+**解釈:**
+- 全体の15%がLFV → 一定の劣化が存在
+- LFVの80%が境界に集中 → **強い空間法則が成立**
+- 境界のLFV率は中央の6倍 → **境界処理に問題がある可能性**
+
+---
+
 ## トラブルシューティング
 
 ### Textureが0になる

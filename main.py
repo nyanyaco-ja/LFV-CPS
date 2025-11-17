@@ -46,6 +46,9 @@ class AnalysisModel:
         self.ground_truth_comparison_csv_path = params.get('ground_truth_comparison_csv_path')
         self.local_metrics_comparison_csv_path = params.get('local_metrics_comparison_csv_path')
         self.current_ground_truth_output_dir = params.get('current_ground_truth_output_dir', self.current_ground_truth_output_dir)
+        self.lfv_ssim_threshold = params.get('lfv_ssim_threshold')
+        self.lfv_artifact_threshold = params.get('lfv_artifact_threshold')
+        self.lfv_noise_threshold = params.get('lfv_noise_threshold')
 
     def _run_command_internal(self, cmd):
         self.log_message(f"Running command: {' '.join(cmd)}\n")
@@ -259,6 +262,35 @@ class AnalysisModel:
                        '--output_dir', output_dir]
         return self._run_command_internal(cmd_spatial)
 
+    def run_extract_lfv_model(self):
+        """LFVブロック抽出を実行"""
+        if not self.current_ground_truth_output_dir:
+            self.log_message("Error: Ground truth analysis directory not set.\n")
+            return 1, []
+
+        output_dir = self.current_ground_truth_output_dir
+        input_csv = os.path.join(output_dir, 'spatial_distribution_detailed.csv')
+
+        # spatial_distribution_detailed.csv が存在するか確認
+        if not os.path.exists(input_csv):
+            self.log_message(f"Error: {input_csv} not found.\n")
+            self.log_message("Please run 'Spatial Distribution Analysis' first.\n")
+            return 1, []
+
+        self.log_message(f"Using ground truth analysis output directory: {output_dir}\n")
+        self.log_message(f"Input CSV: {input_csv}\n")
+
+        cmd = [
+            sys.executable, 'extract_lfv_blocks.py',
+            '--input_csv_path', input_csv,
+            '--output_dir', output_dir,
+            '--ssim_threshold', str(self.lfv_ssim_threshold),
+            '--artifact_threshold', str(self.lfv_artifact_threshold),
+            '--noise_threshold', str(self.lfv_noise_threshold)
+        ]
+
+        return self._run_command_internal(cmd)
+
     def run_test_metrics_model(self):
         """メトリクス計算関数のテストを実行"""
         self.log_message("=" * 60 + "\n")
@@ -446,6 +478,10 @@ class App(tk.Tk):
         self.strong_corr_threshold = tk.DoubleVar(value=0.7)
         self.moderate_corr_lower = tk.DoubleVar(value=0.4)
         self.moderate_corr_upper = tk.DoubleVar(value=0.7)
+        # LFV Detection Thresholds
+        self.lfv_ssim_threshold = tk.DoubleVar(value=0.7)
+        self.lfv_artifact_threshold = tk.DoubleVar(value=5.0)
+        self.lfv_noise_threshold = tk.DoubleVar(value=0.05)
 
         # Spatial Analysis Output Directory Variables
         self.hierarchical_output_base_dir = "hierarchical_analysis_results"
@@ -514,6 +550,22 @@ class App(tk.Tk):
         tk.Label(correlation_thresholds_frame, text="<= |r| <").pack(side='left')
         tk.Entry(correlation_thresholds_frame, textvariable=self.moderate_corr_upper, width=5).pack(side='left')
 
+        # LFV Detection Thresholds
+        lfv_thresholds_frame = ttk.LabelFrame(thresholds_frame, text="LFV検出閾値")
+        lfv_thresholds_frame.grid(row=5, column=0, columnspan=3, sticky='ew', padx=5, pady=5)
+
+        tk.Label(lfv_thresholds_frame, text="SSIM < ").pack(side='left')
+        tk.Entry(lfv_thresholds_frame, textvariable=self.lfv_ssim_threshold, width=5).pack(side='left')
+        tk.Label(lfv_thresholds_frame, text="(推奨0.7: Poor品質)", fg="gray", font=("", 8)).pack(side='left', padx=(5, 15))
+
+        tk.Label(lfv_thresholds_frame, text="Artifact > ").pack(side='left')
+        tk.Entry(lfv_thresholds_frame, textvariable=self.lfv_artifact_threshold, width=5).pack(side='left')
+        tk.Label(lfv_thresholds_frame, text="(推奨5.0)", fg="gray", font=("", 8)).pack(side='left', padx=(5, 15))
+
+        tk.Label(lfv_thresholds_frame, text="ΔNoise > ").pack(side='left')
+        tk.Entry(lfv_thresholds_frame, textvariable=self.lfv_noise_threshold, width=5).pack(side='left')
+        tk.Label(lfv_thresholds_frame, text="(推奨0.05)", fg="gray", font=("", 8)).pack(side='left')
+
         # Ground Truth Data Import Group
         ground_truth_frame_group = ttk.LabelFrame(self.input_tab, text="グラウンドトゥルースデータ設定")
         ground_truth_frame_group.grid(row=2, column=0, columnspan=3, sticky='nsew', padx=5, pady=5)
@@ -552,6 +604,9 @@ class App(tk.Tk):
 
         self.spatial_distribution_analysis_button = tk.Button(self.ground_truth_tab, text="空間分布分析を実行", command=self.run_spatial_distribution_analysis, width=40, height=2, bg='#C1FFDD')
         self.spatial_distribution_analysis_button.pack(padx=5, pady=5)
+
+        self.extract_lfv_button = tk.Button(self.ground_truth_tab, text="LFV（局所破綻）ブロック抽出", command=self.run_extract_lfv, width=40, height=2, bg='#FFD4D4')
+        self.extract_lfv_button.pack(padx=5, pady=5)
 
         self.test_metrics_button = tk.Button(self.ground_truth_tab, text="メトリクス計算テスト", command=self.run_test_metrics, width=40, height=2, bg='#FFE5B4')
         self.test_metrics_button.pack(padx=5, pady=5)
@@ -817,6 +872,46 @@ class App(tk.Tk):
 
         self.run_command_in_thread(self.model.run_spatial_distribution_analysis_model)
 
+    def run_extract_lfv(self):
+        """LFVブロック抽出を実行（フォルダ自動検出機能付き）"""
+        analysis_dir = self.ground_truth_analysis_dir.get().strip()
+
+        # フォルダが設定されていない場合、最新フォルダを自動検出
+        if not analysis_dir:
+            latest_dir = self.find_latest_ground_truth_analysis_dir()
+            if latest_dir:
+                from tkinter import messagebox
+                response = messagebox.askyesnocancel(
+                    "フォルダ自動検出",
+                    f"以下の最新フォルダが見つかりました:\n\n{latest_dir}\n\nこのフォルダで実行しますか？"
+                )
+                if response is True:
+                    self.ground_truth_analysis_dir.set(latest_dir)
+                    analysis_dir = latest_dir
+                elif response is False:
+                    self.browse_ground_truth_analysis_dir()
+                    analysis_dir = self.ground_truth_analysis_dir.get().strip()
+                    if not analysis_dir:
+                        self.log_message("エラー: フォルダが選択されませんでした。\n")
+                        return
+                else:
+                    self.log_message("LFV抽出を中止しました。\n")
+                    return
+            else:
+                from tkinter import messagebox
+                messagebox.showerror("エラー", "ground_truth_analysis_* フォルダが見つかりません。")
+                return
+
+        # モデルにパラメータを設定
+        self.model.set_parameters({
+            'current_ground_truth_output_dir': analysis_dir,
+            'lfv_ssim_threshold': self.lfv_ssim_threshold.get(),
+            'lfv_artifact_threshold': self.lfv_artifact_threshold.get(),
+            'lfv_noise_threshold': self.lfv_noise_threshold.get()
+        })
+
+        self.run_command_in_thread(self.model.run_extract_lfv_model)
+
     def run_test_metrics(self):
         self.run_command_in_thread(self.model.run_test_metrics_model)
 
@@ -1016,6 +1111,7 @@ class App(tk.Tk):
         self.create_comparison_csv_button.config(state='disabled')
         self.export_local_metrics_button.config(state='disabled')
         self.spatial_distribution_analysis_button.config(state='disabled') # New button
+        self.extract_lfv_button.config(state='disabled')
         self.test_metrics_button.config(state='disabled')
         self.analyze_button.config(state='disabled')
         self.pdp_threshold_button.config(state='disabled')
@@ -1037,6 +1133,7 @@ class App(tk.Tk):
         self.create_comparison_csv_button.config(state='normal')
         self.export_local_metrics_button.config(state='normal')
         self.spatial_distribution_analysis_button.config(state='normal') # New button
+        self.extract_lfv_button.config(state='normal')
         self.test_metrics_button.config(state='normal')
         self.analyze_button.config(state='normal')
         self.pdp_threshold_button.config(state='normal')
