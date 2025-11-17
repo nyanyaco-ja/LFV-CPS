@@ -381,20 +381,42 @@ pip install opencv-python numpy pandas scipy scikit-image
 
 LFV（Local Failure Verification）は、AI処理により**局所的に品質が著しく劣化したブロック**を指します。
 
-**検出条件:**
+**検出条件（Option B - 二重基準アプローチ）:**
 ```
 LFV = (local_ssim < ssim_threshold) AND
-      (delta_artifact_block > artifact_threshold OR
-       delta_noise > noise_threshold OR
-       delta_ringing > artifact_threshold × 0.5)
+      (
+        【増加基準 - Delta値】
+        delta_artifact_block > artifact_threshold OR
+        delta_noise > noise_threshold OR
+        delta_artifact_ringing > artifact_threshold × 0.5
+
+        OR
+
+        【絶対値基準 - Original値】
+        artifact_block_original_block > absolute_artifact_threshold OR
+        noise_original_block > absolute_noise_threshold OR
+        artifact_ringing_original_block > absolute_ringing_threshold
+      )
 ```
 
-**論理:**
+**論理（Option B - 高精度版）:**
 1. **SSIM が低い**（構造的類似度が低い = 劣化が大きい）
 2. **かつ、以下のいずれかが真:**
+
+   **【増加基準】AI処理による劣化増加を検出:**
    - **delta_artifact_block > threshold**: アーティファクトが増加している
    - **delta_noise > threshold**: ノイズが増加している
-   - **delta_ringing > threshold × 0.5**: リンギングが増加している
+   - **delta_artifact_ringing > threshold × 0.5**: リンギングが増加している
+
+   **【絶対値基準】元画像の高劣化領域を検出:**
+   - **artifact_block_original_block > threshold**: 元画像自体が高アーティファクト
+   - **noise_original_block > threshold**: 元画像自体が高ノイズ
+   - **artifact_ringing_original_block > threshold**: 元画像自体が高リンギング
+
+**Option Bの利点:**
+- **包括的検出**: AI処理による劣化増加だけでなく、元画像の問題領域も検出
+- **高精度**: Delta値と絶対値の両方を考慮することで、見逃しを削減
+- **柔軟性**: 増加に敏感なケースと、絶対値が高いケースの両方に対応
 
 ---
 
@@ -461,6 +483,68 @@ LFV = (local_ssim < ssim_threshold) AND
 より厳格: ΔNoise > 0.1  (10%以上の増加)
 標準:     ΔNoise > 0.05 (5%以上の増加)
 より緩和: ΔNoise > 0.03 (3%以上の増加)
+```
+
+---
+
+### 絶対値閾値（Option B追加）
+
+#### 4. Absolute Artifact閾値: 15.0
+
+**根拠:**
+- 元画像自体が高アーティファクトのブロックを検出
+- Delta値だけでは見逃す可能性がある「元々劣化していた領域」を捕捉
+- 15.0は知覚的に顕著なアーティファクトレベル（Delta 5.0の約3倍）
+
+**測定方法:**
+- `artifact_block_original_block`カラムを使用
+- AI処理前の元画像のブロッキングアーティファクト
+
+**設定指針:**
+```
+より厳格: Artifact > 20.0 (極めて高い)
+標準:     Artifact > 15.0 (明確に高い)
+より緩和: Artifact > 10.0 (やや高い)
+```
+
+---
+
+#### 5. Absolute Noise閾値: 0.15
+
+**根拠:**
+- 元画像自体が高ノイズのブロックを検出
+- 0.15 = 15%のノイズレベル（Delta 0.05の3倍）
+- 元画像が劣化していた領域がAI処理後も低SSIMとなるケースを捕捉
+
+**測定方法:**
+- `noise_original_block`カラムを使用
+- AI処理前の元画像のノイズレベル
+
+**設定指針:**
+```
+より厳格: Noise > 0.2  (20%以上)
+標準:     Noise > 0.15 (15%以上)
+より緩和: Noise > 0.1  (10%以上)
+```
+
+---
+
+#### 6. Absolute Ringing閾値: 8.0
+
+**根拠:**
+- 元画像自体が高リンギングのブロックを検出
+- 8.0はリンギングアーティファクトが顕著なレベル
+- エッジ周辺のオーバーシュート/アンダーシュートを捕捉
+
+**測定方法:**
+- `artifact_ringing_original_block`カラムを使用
+- AI処理前の元画像のリンギングアーティファクト
+
+**設定指針:**
+```
+より厳格: Ringing > 12.0 (極めて顕著)
+標準:     Ringing > 8.0  (明確に顕著)
+より緩和: Ringing > 5.0  (やや顕著)
 ```
 
 ---
