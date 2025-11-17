@@ -49,6 +49,9 @@ class AnalysisModel:
         self.lfv_ssim_threshold = params.get('lfv_ssim_threshold')
         self.lfv_artifact_threshold = params.get('lfv_artifact_threshold')
         self.lfv_noise_threshold = params.get('lfv_noise_threshold')
+        self.lfv_texture_threshold = params.get('lfv_texture_threshold')
+        self.lfv_sharpness_threshold = params.get('lfv_sharpness_threshold')
+        self.lfv_edges_threshold = params.get('lfv_edges_threshold')
         self.lfv_absolute_artifact_threshold = params.get('lfv_absolute_artifact_threshold')
         self.lfv_absolute_noise_threshold = params.get('lfv_absolute_noise_threshold')
         self.lfv_absolute_ringing_threshold = params.get('lfv_absolute_ringing_threshold')
@@ -290,6 +293,9 @@ class AnalysisModel:
             '--ssim_threshold', str(self.lfv_ssim_threshold),
             '--artifact_threshold', str(self.lfv_artifact_threshold),
             '--noise_threshold', str(self.lfv_noise_threshold),
+            '--texture_threshold', str(self.lfv_texture_threshold),
+            '--sharpness_threshold', str(self.lfv_sharpness_threshold),
+            '--edges_threshold', str(self.lfv_edges_threshold),
             '--absolute_artifact_threshold', str(self.lfv_absolute_artifact_threshold),
             '--absolute_noise_threshold', str(self.lfv_absolute_noise_threshold),
             '--absolute_ringing_threshold', str(self.lfv_absolute_ringing_threshold)
@@ -484,11 +490,14 @@ class App(tk.Tk):
         self.strong_corr_threshold = tk.DoubleVar(value=0.7)
         self.moderate_corr_lower = tk.DoubleVar(value=0.4)
         self.moderate_corr_upper = tk.DoubleVar(value=0.7)
-        # LFV Detection Thresholds (Option B - Dual Criteria)
-        self.lfv_ssim_threshold = tk.DoubleVar(value=0.7)
-        # Delta thresholds (increase detection)
+        # LFV Detection Thresholds (Correct Theory - Multi-Factor)
+        self.lfv_ssim_threshold = tk.DoubleVar(value=0.9)  # ≥ 0.9 (高SSIM)
+        # Delta thresholds (multi-factor degradation detection)
         self.lfv_artifact_threshold = tk.DoubleVar(value=5.0)
         self.lfv_noise_threshold = tk.DoubleVar(value=0.05)
+        self.lfv_texture_threshold = tk.DoubleVar(value=3.0)
+        self.lfv_sharpness_threshold = tk.DoubleVar(value=100.0)
+        self.lfv_edges_threshold = tk.DoubleVar(value=5.0)
         # Absolute thresholds (high value detection)
         self.lfv_absolute_artifact_threshold = tk.DoubleVar(value=15.0)
         self.lfv_absolute_noise_threshold = tk.DoubleVar(value=0.15)
@@ -561,26 +570,38 @@ class App(tk.Tk):
         tk.Label(correlation_thresholds_frame, text="<= |r| <").pack(side='left')
         tk.Entry(correlation_thresholds_frame, textvariable=self.moderate_corr_upper, width=5).pack(side='left')
 
-        # LFV Detection Thresholds (Option B - Dual Criteria)
-        lfv_thresholds_frame = ttk.LabelFrame(thresholds_frame, text="LFV検出閾値 (Option B - 二重基準)")
+        # LFV Detection Thresholds (Correct Theory - Multi-Factor)
+        lfv_thresholds_frame = ttk.LabelFrame(thresholds_frame, text="LFV検出閾値（正しい理論実装）")
         lfv_thresholds_frame.grid(row=5, column=0, columnspan=3, sticky='ew', padx=5, pady=5)
 
-        # SSIM Threshold (common)
-        tk.Label(lfv_thresholds_frame, text="SSIM < ").pack(side='left')
+        # SSIM Threshold (注意: ≥ で判定)
+        tk.Label(lfv_thresholds_frame, text="SSIM ≥ ").pack(side='left')
         tk.Entry(lfv_thresholds_frame, textvariable=self.lfv_ssim_threshold, width=5).pack(side='left')
-        tk.Label(lfv_thresholds_frame, text="(推奨0.7: Poor品質)", fg="gray", font=("", 8)).pack(side='left', padx=(5, 15))
+        tk.Label(lfv_thresholds_frame, text="(推奨0.9: 高SSIMだが劣化)", fg="red", font=("", 8)).pack(side='left', padx=(5, 5))
 
-        # Delta Thresholds (increase detection)
-        lfv_delta_frame = ttk.LabelFrame(thresholds_frame, text="Δ閾値 (増加検出)")
+        # Delta Thresholds (multi-factor degradation detection)
+        lfv_delta_frame = ttk.LabelFrame(thresholds_frame, text="Δ閾値（多因子的劣化検出）")
         lfv_delta_frame.grid(row=6, column=0, columnspan=3, sticky='ew', padx=5, pady=5)
 
         tk.Label(lfv_delta_frame, text="ΔArtifact > ").pack(side='left')
         tk.Entry(lfv_delta_frame, textvariable=self.lfv_artifact_threshold, width=5).pack(side='left')
-        tk.Label(lfv_delta_frame, text="(推奨5.0)", fg="gray", font=("", 8)).pack(side='left', padx=(5, 15))
+        tk.Label(lfv_delta_frame, text="(5.0)", fg="gray", font=("", 8)).pack(side='left', padx=(0, 10))
 
         tk.Label(lfv_delta_frame, text="ΔNoise > ").pack(side='left')
         tk.Entry(lfv_delta_frame, textvariable=self.lfv_noise_threshold, width=5).pack(side='left')
-        tk.Label(lfv_delta_frame, text="(推奨0.05)", fg="gray", font=("", 8)).pack(side='left')
+        tk.Label(lfv_delta_frame, text="(0.05)", fg="gray", font=("", 8)).pack(side='left', padx=(0, 10))
+
+        tk.Label(lfv_delta_frame, text="ΔTexture > ").pack(side='left')
+        tk.Entry(lfv_delta_frame, textvariable=self.lfv_texture_threshold, width=5).pack(side='left')
+        tk.Label(lfv_delta_frame, text="(3.0)", fg="gray", font=("", 8)).pack(side='left', padx=(0, 10))
+
+        tk.Label(lfv_delta_frame, text="ΔSharp < -").pack(side='left')
+        tk.Entry(lfv_delta_frame, textvariable=self.lfv_sharpness_threshold, width=5).pack(side='left')
+        tk.Label(lfv_delta_frame, text="(100)", fg="gray", font=("", 8)).pack(side='left', padx=(0, 10))
+
+        tk.Label(lfv_delta_frame, text="ΔEdges < -").pack(side='left')
+        tk.Entry(lfv_delta_frame, textvariable=self.lfv_edges_threshold, width=5).pack(side='left')
+        tk.Label(lfv_delta_frame, text="(5.0)", fg="gray", font=("", 8)).pack(side='left')
 
         # Absolute Thresholds (high value detection)
         lfv_absolute_frame = ttk.LabelFrame(thresholds_frame, text="絶対値閾値 (高値検出)")
@@ -940,6 +961,9 @@ class App(tk.Tk):
             'lfv_ssim_threshold': self.lfv_ssim_threshold.get(),
             'lfv_artifact_threshold': self.lfv_artifact_threshold.get(),
             'lfv_noise_threshold': self.lfv_noise_threshold.get(),
+            'lfv_texture_threshold': self.lfv_texture_threshold.get(),
+            'lfv_sharpness_threshold': self.lfv_sharpness_threshold.get(),
+            'lfv_edges_threshold': self.lfv_edges_threshold.get(),
             'lfv_absolute_artifact_threshold': self.lfv_absolute_artifact_threshold.get(),
             'lfv_absolute_noise_threshold': self.lfv_absolute_noise_threshold.get(),
             'lfv_absolute_ringing_threshold': self.lfv_absolute_ringing_threshold.get()

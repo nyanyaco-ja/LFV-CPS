@@ -379,16 +379,25 @@ pip install opencv-python numpy pandas scipy scikit-image
 
 ### LFV定義
 
-LFV（Local Failure Verification）は、AI処理により**局所的に品質が著しく劣化したブロック**を指します。
+LFV（Local Failure Verification）の**本質**:
+「**構造的類似度は高い（SSIM ≥ threshold）のに、局所的メトリクスが破綻している**」
+→ 人間の目には気づきにくいが、計測すると品質劣化が検出される**逆説的破綻**
 
-**検出条件（Option B - 二重基準アプローチ）:**
+**重要な注意:**
+- ❌ SSIM < 0.7 は「絶対的劣化」であり、LFVではない
+- ✅ LFVの本質は「SSIMが高くても破綻している」こと
+
+**検出条件（正しい理論実装 - 多因子的検出）:**
 ```
-LFV = (local_ssim < ssim_threshold) AND
+LFV = (local_ssim ≥ ssim_threshold) AND
       (
-        【増加基準 - Delta値】
+        【多因子的劣化基準 - Delta値】
         delta_artifact_block > artifact_threshold OR
         delta_noise > noise_threshold OR
-        delta_artifact_ringing > artifact_threshold × 0.5
+        delta_artifact_ringing > ringing_threshold OR
+        delta_texture > texture_threshold OR
+        delta_sharpness < -sharpness_threshold OR
+        delta_edges < -edges_threshold
 
         OR
 
@@ -399,49 +408,57 @@ LFV = (local_ssim < ssim_threshold) AND
       )
 ```
 
-**論理（Option B - 高精度版）:**
-1. **SSIM が低い**（構造的類似度が低い = 劣化が大きい）
+**論理（正しい理論 - 多因子的検出）:**
+1. **SSIM が高い**（構造的類似度は高い = 見た目は似ている）
 2. **かつ、以下のいずれかが真:**
 
-   **【増加基準】AI処理による劣化増加を検出:**
-   - **delta_artifact_block > threshold**: アーティファクトが増加している
-   - **delta_noise > threshold**: ノイズが増加している
-   - **delta_artifact_ringing > threshold × 0.5**: リンギングが増加している
+   **【多因子的劣化基準】AI処理による局所的破綻を検出:**
+   - **delta_artifact_block > threshold**: ブロッキングアーティファクトが増加
+   - **delta_noise > threshold**: ノイズが増加
+   - **delta_artifact_ringing > threshold**: リンギングが増加
+   - **delta_texture > threshold**: テクスチャが複雑化/劣化
+   - **delta_sharpness < -threshold**: シャープネスが大幅低下
+   - **delta_edges < -threshold**: エッジ情報が劣化
 
    **【絶対値基準】元画像の高劣化領域を検出:**
    - **artifact_block_original_block > threshold**: 元画像自体が高アーティファクト
    - **noise_original_block > threshold**: 元画像自体が高ノイズ
    - **artifact_ringing_original_block > threshold**: 元画像自体が高リンギング
 
-**Option Bの利点:**
-- **包括的検出**: AI処理による劣化増加だけでなく、元画像の問題領域も検出
-- **高精度**: Delta値と絶対値の両方を考慮することで、見逃しを削減
-- **柔軟性**: 増加に敏感なケースと、絶対値が高いケースの両方に対応
+**正しい理論実装の特徴:**
+- **逆説的検出**: 構造的には良好だが局所的に破綻
+- **多因子的**: 単一メトリクスではなく、複数の品質因子を総合的に評価
+- **見逃し削減**: リンギングだけでなく、テクスチャ、シャープネス、エッジなど多角的に検出
 
 ---
 
 ### デフォルト閾値と設定根拠
 
-#### 1. SSIM閾値: 0.7
+#### 1. SSIM閾値: ≥ 0.9（注意: 以上で判定）
 
 **根拠:**
+- **LFVの本質**: 構造的には良好（高SSIM）だが局所的に破綻
 - SSIM論文（Wang et al., 2004）における品質分類:
   - SSIM ≥ 0.95: **Excellent** (優秀)
   - 0.8 ≤ SSIM < 0.95: **Good** (良好)
   - 0.7 ≤ SSIM < 0.8: **Fair** (普通)
-  - **SSIM < 0.7: Poor (明確に劣化が見える)**
+  - SSIM < 0.7: Poor (絶対的劣化 - **LFVではない**)
 
-- 学術的根拠:
-  - SSIMは人間の視覚特性に基づく構造的類似度指標
-  - 0.7未満は一般的に「知覚可能な劣化」とされる
-  - 保守的な設定で、確実にLFVとみなせる領域を抽出
+- **SSIM ≥ 0.9 の意味**:
+  - 構造的類似度は高い = 見た目は元画像に近い
+  - しかし局所的メトリクスが破綻 = 計測すると劣化が検出される
+  - → これが「逆説的破綻」= LFVの本質
 
 **設定指針:**
 ```
-より厳格: SSIM < 0.6 (深刻な破綻のみ)
-標準:     SSIM < 0.7 (明確な劣化)
-より緩和: SSIM < 0.8 (軽微な劣化も含む)
+より厳格: SSIM ≥ 0.95 (優秀な構造だが破綻)
+標準:     SSIM ≥ 0.9  (良好な構造だが破綻)
+より緩和: SSIM ≥ 0.8  (普通の構造だが破綻)
 ```
+
+**❌ 間違った理解:**
+- SSIM < 0.7 は絶対的劣化であり、LFVではない
+- LFVは「SSIMが高いのに破綻している」という逆説を検出するもの
 
 ---
 
@@ -483,6 +500,66 @@ LFV = (local_ssim < ssim_threshold) AND
 より厳格: ΔNoise > 0.1  (10%以上の増加)
 標準:     ΔNoise > 0.05 (5%以上の増加)
 より緩和: ΔNoise > 0.03 (3%以上の増加)
+```
+
+---
+
+#### 4. Texture増加閾値: 3.0
+
+**根拠:**
+- GLCM (Gray Level Co-occurrence Matrix) ベースのテクスチャ複雑度
+- delta_texture > 3.0 = テクスチャが複雑化/劣化
+- AI処理によりノイズ様のパターンが発生
+
+**測定方法:**
+- GLCM特徴量: Contrast, Homogeneity, Energy の統合
+- texture_complexity = contrast × (1 - homogeneity) + (1 - energy) × 10
+
+**設定指針:**
+```
+より厳格: ΔTexture > 5.0 (顕著な複雑化)
+標準:     ΔTexture > 3.0 (明確な複雑化)
+より緩和: ΔTexture > 1.0 (軽微な複雑化)
+```
+
+---
+
+#### 5. Sharpness低下閾値: < -100
+
+**根拠:**
+- Laplacianベースのシャープネス測定
+- delta_sharpness < -100 = 明確なぼかし/劣化
+- AI処理によりエッジがぼやける現象を検出
+
+**測定方法:**
+- Laplacianフィルタの分散
+- 値が大きいほどシャープ、小さいほどぼやける
+
+**設定指針:**
+```
+より厳格: ΔSharpness < -200 (深刻なぼかし)
+標準:     ΔSharpness < -100 (明確なぼかし)
+より緩和: ΔSharpness < -50  (軽微なぼかし)
+```
+
+---
+
+#### 6. Edges劣化閾値: < -5.0
+
+**根拠:**
+- Sobelベースのエッジ強度測定
+- delta_edges < -5.0 = エッジ情報の明確な劣化
+- AI処理によりエッジが失われる現象を検出
+
+**測定方法:**
+- Sobel gradient (水平+垂直) の平均強度
+- エッジが失われると値が減少
+
+**設定指針:**
+```
+より厳格: ΔEdges < -10.0 (深刻なエッジ劣化)
+標準:     ΔEdges < -5.0  (明確なエッジ劣化)
+より緩和: ΔEdges < -3.0  (軽微なエッジ劣化)
 ```
 
 ---

@@ -1,24 +1,38 @@
 """
-LFV（局所破綻）ブロック抽出スクリプト（高精度版 - Option B）
+LFV（局所破綻）ブロック抽出スクリプト（正しい理論実装）
+
+LFVの本質:
+「構造的類似度は高い（SSIM ≥ threshold）のに、局所的メトリクスが破綻している」
+→ 人間の目には気づきにくいが、計測すると品質劣化が検出される逆説的破綻
 
 LFVの定義:
-- SSIM < threshold（構造的類似度が低い = 劣化が大きい）
-- かつ、以下のいずれかが真:
+- SSIM ≥ threshold（構造的類似度は高い = 見た目は似ている）
+- かつ、以下のいずれかが真（多因子的劣化検出）:
   【増加基準】（Delta値）
   - delta_artifact_block > threshold（アーティファクトが増加）
   - delta_noise > noise_threshold（ノイズが増加）
-  - delta_ringing > threshold * 0.5（リンギングが増加）
+  - delta_artifact_ringing > threshold * 0.5（リンギングが増加）
+  - delta_texture > texture_threshold（テクスチャが劣化）
+  - delta_sharpness < -sharpness_threshold（シャープネスが低下）
+  - delta_edges < -edges_threshold（エッジが劣化）
   【絶対値基準】（Original値）
-  - artifact_block_original_block > absolute_artifact_threshold（絶対的に高いアーティファクト）
-  - noise_original_block > absolute_noise_threshold（絶対的に高いノイズ）
-  - artifact_ringing_original_block > absolute_ringing_threshold（絶対的に高いリンギング）
+  - artifact_block_original_block > absolute_artifact_threshold（元画像が高アーティファクト）
+  - noise_original_block > absolute_noise_threshold（元画像が高ノイズ）
+  - artifact_ringing_original_block > absolute_ringing_threshold（元画像が高リンギング）
 
 閾値のデフォルト値と根拠:
-【Delta閾値】
-- SSIM < 0.7: SSIM論文で「Poor」品質とされる閾値
+【SSIM閾値】
+- SSIM ≥ 0.9: 「構造的には良好」だが局所的に破綻している領域を検出
+  （注意: SSIM < 0.7は絶対的劣化であり、LFVではない）
+
+【Delta閾値】（多因子的検出）
 - Delta Artifact > 5.0: 明確に知覚可能なブロッキングアーティファクトの増加
 - Delta Noise > 0.05: 5%以上のノイズ増加（視覚的に検出可能）
 - Delta Ringing > 2.5: リンギングアーティファクトの増加
+- Delta Texture > 3.0: テクスチャの複雑化/劣化
+- Delta Sharpness < -100: シャープネスの大幅低下
+- Delta Edges < -5.0: エッジ情報の劣化
+
 【Absolute閾値】
 - Absolute Artifact > 15.0: 絶対的に高いブロッキングアーティファクト
 - Absolute Noise > 0.15: 絶対的に高いノイズレベル（15%）
@@ -30,14 +44,17 @@ import argparse
 import os
 
 def extract_lfv_blocks(input_csv_path, output_dir,
-                       ssim_threshold=0.7,
+                       ssim_threshold=0.9,
                        artifact_threshold=5.0,
                        noise_threshold=0.05,
+                       texture_threshold=3.0,
+                       sharpness_threshold=100.0,
+                       edges_threshold=5.0,
                        absolute_artifact_threshold=15.0,
                        absolute_noise_threshold=0.15,
                        absolute_ringing_threshold=8.0):
     """
-    LFVブロックを抽出し、統計情報とともに保存（高精度版）
+    LFVブロックを抽出し、統計情報とともに保存（正しい理論実装）
 
     Parameters:
     -----------
@@ -46,11 +63,17 @@ def extract_lfv_blocks(input_csv_path, output_dir,
     output_dir : str
         出力ディレクトリ
     ssim_threshold : float
-        SSIM閾値（この値未満でLFV候補）
+        SSIM閾値（この値以上でLFV候補）デフォルト0.9
     artifact_threshold : float
         デルタアーティファクトブロック閾値
     noise_threshold : float
         デルタノイズ増加閾値
+    texture_threshold : float
+        デルタテクスチャ閾値
+    sharpness_threshold : float
+        デルタシャープネス低下閾値（負の値で判定）
+    edges_threshold : float
+        デルタエッジ劣化閾値（負の値で判定）
     absolute_artifact_threshold : float
         絶対アーティファクト閾値
     absolute_noise_threshold : float
@@ -68,71 +91,100 @@ def extract_lfv_blocks(input_csv_path, output_dir,
         print(f"Error reading CSV file: {e}")
         return
 
-    print(f"\nLFV Detection Parameters (Option B - Dual Criteria):")
-    print(f"  SSIM Threshold: < {ssim_threshold}")
-    print(f"  === Delta Thresholds (Increase Detection) ===")
+    print(f"\n{'='*70}")
+    print(f"LFV Detection Parameters (Correct Theory - Multi-Factor)")
+    print(f"{'='*70}")
+    print(f"LFV本質: 構造的類似度は高いのに、局所的メトリクスが破綻")
+    print(f"  SSIM Threshold: ≥ {ssim_threshold} (高SSIM)")
+    print(f"\n=== Delta Thresholds (Multi-Factor Degradation Detection) ===")
     print(f"  Delta Artifact: > {artifact_threshold}")
     print(f"  Delta Noise: > {noise_threshold}")
     print(f"  Delta Ringing: > {artifact_threshold * 0.5}")
-    print(f"  === Absolute Thresholds (High Value Detection) ===")
+    print(f"  Delta Texture: > {texture_threshold}")
+    print(f"  Delta Sharpness: < -{sharpness_threshold}")
+    print(f"  Delta Edges: < -{edges_threshold}")
+    print(f"\n=== Absolute Thresholds (High Value Detection) ===")
     print(f"  Absolute Artifact: > {absolute_artifact_threshold}")
     print(f"  Absolute Noise: > {absolute_noise_threshold}")
     print(f"  Absolute Ringing: > {absolute_ringing_threshold}")
+    print(f"{'='*70}\n")
 
-    # LFV条件の定義
-    # 1. SSIM が低い（構造的劣化）
-    ssim_condition = df['local_ssim'] < ssim_threshold
+    # LFV条件の定義（正しい理論）
+    # 1. SSIM が高い（構造的には良好）
+    ssim_condition = df['local_ssim'] >= ssim_threshold
+    print(f"SSIM ≥ {ssim_threshold} のブロック数: {ssim_condition.sum():,}")
 
-    # 2. 品質劣化の証拠（増加基準 + 絶対値基準の包括的アプローチ）
+    # 2. 品質劣化の証拠（多因子的検出：増加基準 + 絶対値基準）
     degradation_conditions = []
 
-    # === 増加基準（Delta値） ===
+    # === 増加基準（Delta値：多因子的検出） ===
+
     # delta_artifact_block: アーティファクトが増加している
     if 'delta_artifact_block' in df.columns:
         artifact_increase = df['delta_artifact_block'] > artifact_threshold
         degradation_conditions.append(artifact_increase)
-        print(f"  ✓ Delta artifact detection enabled")
+        print(f"  ✓ Delta artifact > {artifact_threshold}: {artifact_increase.sum():,} blocks")
 
     # delta_noise: ノイズが増加している
     if 'delta_noise' in df.columns:
         noise_increase = df['delta_noise'] > noise_threshold
         degradation_conditions.append(noise_increase)
-        print(f"  ✓ Delta noise detection enabled")
+        print(f"  ✓ Delta noise > {noise_threshold}: {noise_increase.sum():,} blocks")
 
     # delta_artifact_ringing: リンギングが増加している
     if 'delta_artifact_ringing' in df.columns:
         ringing_increase = df['delta_artifact_ringing'] > (artifact_threshold * 0.5)
         degradation_conditions.append(ringing_increase)
-        print(f"  ✓ Delta ringing detection enabled")
+        print(f"  ✓ Delta ringing > {artifact_threshold * 0.5}: {ringing_increase.sum():,} blocks")
+
+    # delta_texture: テクスチャが劣化している
+    if 'delta_texture' in df.columns:
+        texture_increase = df['delta_texture'] > texture_threshold
+        degradation_conditions.append(texture_increase)
+        print(f"  ✓ Delta texture > {texture_threshold}: {texture_increase.sum():,} blocks")
+
+    # delta_sharpness: シャープネスが低下している
+    if 'delta_sharpness' in df.columns:
+        sharpness_decrease = df['delta_sharpness'] < -sharpness_threshold
+        degradation_conditions.append(sharpness_decrease)
+        print(f"  ✓ Delta sharpness < -{sharpness_threshold}: {sharpness_decrease.sum():,} blocks")
+
+    # delta_edges: エッジが劣化している
+    if 'delta_edges' in df.columns:
+        edges_decrease = df['delta_edges'] < -edges_threshold
+        degradation_conditions.append(edges_decrease)
+        print(f"  ✓ Delta edges < -{edges_threshold}: {edges_decrease.sum():,} blocks")
 
     # === 絶対値基準（Original値） ===
+
     # artifact_block_original_block: 絶対的に高いアーティファクト
     if 'artifact_block_original_block' in df.columns:
         high_artifact = df['artifact_block_original_block'] > absolute_artifact_threshold
         degradation_conditions.append(high_artifact)
-        print(f"  ✓ Absolute artifact detection enabled")
+        print(f"  ✓ Absolute artifact > {absolute_artifact_threshold}: {high_artifact.sum():,} blocks")
 
     # noise_original_block: 絶対的に高いノイズ
     if 'noise_original_block' in df.columns:
         high_noise = df['noise_original_block'] > absolute_noise_threshold
         degradation_conditions.append(high_noise)
-        print(f"  ✓ Absolute noise detection enabled")
+        print(f"  ✓ Absolute noise > {absolute_noise_threshold}: {high_noise.sum():,} blocks")
 
     # artifact_ringing_original_block: 絶対的に高いリンギング
     if 'artifact_ringing_original_block' in df.columns:
         high_ringing = df['artifact_ringing_original_block'] > absolute_ringing_threshold
         degradation_conditions.append(high_ringing)
-        print(f"  ✓ Absolute ringing detection enabled")
+        print(f"  ✓ Absolute ringing > {absolute_ringing_threshold}: {high_ringing.sum():,} blocks")
 
-    # 劣化条件がない場合はSSIMのみで判定
+    # 劣化条件がない場合は警告
     if not degradation_conditions:
-        degradation_condition = pd.Series([True] * len(df), index=df.index)
-        print("Warning: No degradation metrics found. Using SSIM threshold only.")
+        degradation_condition = pd.Series([False] * len(df), index=df.index)
+        print("\nWARNING: No degradation metrics found. No LFV will be detected.")
     else:
-        # いずれかの劣化条件が真（増加 OR 絶対値が高い）
+        # いずれかの劣化条件が真（多因子的OR検出）
         degradation_condition = pd.concat(degradation_conditions, axis=1).any(axis=1)
+        print(f"\n劣化条件を満たすブロック数（いずれか）: {degradation_condition.sum():,}")
 
-    # LFV = SSIM低い AND 劣化証拠あり
+    # LFV = SSIM高い AND 劣化証拠あり（逆説的破綻）
     lfv_mask = ssim_condition & degradation_condition
 
     # LFVブロックを抽出
@@ -202,9 +254,12 @@ def extract_lfv_blocks(input_csv_path, output_dir,
             'boundary_lfv_rate_percent',
             'center_lfv_rate_percent',
             'boundary_bias_ratio',
-            'ssim_threshold',
+            'ssim_threshold_geq',
             'delta_artifact_threshold',
             'delta_noise_threshold',
+            'delta_texture_threshold',
+            'delta_sharpness_threshold',
+            'delta_edges_threshold',
             'absolute_artifact_threshold',
             'absolute_noise_threshold',
             'absolute_ringing_threshold'
@@ -221,6 +276,9 @@ def extract_lfv_blocks(input_csv_path, output_dir,
             ssim_threshold,
             artifact_threshold,
             noise_threshold,
+            texture_threshold,
+            sharpness_threshold,
+            edges_threshold,
             absolute_artifact_threshold,
             absolute_noise_threshold,
             absolute_ringing_threshold
@@ -241,23 +299,29 @@ def extract_lfv_blocks(input_csv_path, output_dir,
     print(f"{'='*60}")
 
 def main():
-    parser = argparse.ArgumentParser(description="Extract LFV (Local Failure Verification) blocks from spatial analysis (Option B - Dual Criteria).")
+    parser = argparse.ArgumentParser(description="Extract LFV (Local Failure Verification) blocks - Correct Theory Implementation.")
     parser.add_argument('--input_csv_path', default='spatial_distribution_detailed.csv',
                        help='Path to spatial_distribution_detailed.csv')
     parser.add_argument('--output_dir', default='.',
                        help='Output directory for LFV analysis results')
-    parser.add_argument('--ssim_threshold', type=float, default=0.7,
-                       help='SSIM threshold (blocks with SSIM < this value are LFV candidates)')
+    parser.add_argument('--ssim_threshold', type=float, default=0.9,
+                       help='SSIM threshold (blocks with SSIM >= this value are LFV candidates). Default: 0.9')
     parser.add_argument('--artifact_threshold', type=float, default=5.0,
-                       help='Delta artifact block threshold (increase detection)')
+                       help='Delta artifact block threshold (increase detection). Default: 5.0')
     parser.add_argument('--noise_threshold', type=float, default=0.05,
-                       help='Delta noise increase threshold')
+                       help='Delta noise increase threshold. Default: 0.05')
+    parser.add_argument('--texture_threshold', type=float, default=3.0,
+                       help='Delta texture threshold. Default: 3.0')
+    parser.add_argument('--sharpness_threshold', type=float, default=100.0,
+                       help='Delta sharpness decrease threshold (negative). Default: 100.0')
+    parser.add_argument('--edges_threshold', type=float, default=5.0,
+                       help='Delta edges decrease threshold (negative). Default: 5.0')
     parser.add_argument('--absolute_artifact_threshold', type=float, default=15.0,
-                       help='Absolute artifact threshold (high value detection)')
+                       help='Absolute artifact threshold (high value detection). Default: 15.0')
     parser.add_argument('--absolute_noise_threshold', type=float, default=0.15,
-                       help='Absolute noise threshold')
+                       help='Absolute noise threshold. Default: 0.15')
     parser.add_argument('--absolute_ringing_threshold', type=float, default=8.0,
-                       help='Absolute ringing threshold')
+                       help='Absolute ringing threshold. Default: 8.0')
 
     args = parser.parse_args()
 
@@ -267,6 +331,9 @@ def main():
         args.ssim_threshold,
         args.artifact_threshold,
         args.noise_threshold,
+        args.texture_threshold,
+        args.sharpness_threshold,
+        args.edges_threshold,
         args.absolute_artifact_threshold,
         args.absolute_noise_threshold,
         args.absolute_ringing_threshold
