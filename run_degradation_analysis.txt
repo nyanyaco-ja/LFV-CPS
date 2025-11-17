@@ -37,8 +37,13 @@ python visualize_high_ssim_trends.py
 
 # --- 解析ステップ5：SSIM 1.00と0.99-1.00間の急激な変化を調査 ---
 # 5a. SSIM 1.00と0.99-1.00のビンにおける主要因子の値を抽出します。
+# オプション: --model_id でモデル名を指定可能（デフォルト: model2_main）
 python investigate_ssim_jump.py
+# 例: python investigate_ssim_jump.py --model_id model3_test
 
 # --- 解析ステップ6：SSIM 1.00のパッチの詳細分析 ---
 # 6a. local_ssimが厳密に1.00のパッチのimage_idと座標を特定します。
+# オプション: --model_id でモデル名を指定可能（デフォルト: model2_main）
+#          --db_path でデータベースパスを指定可能（デフォルト: lfv_analysis.db）
 python analyze_perfect_ssim_patches.py
+# 例: python analyze_perfect_ssim_patches.py --model_id model3_test --db_path custom.db

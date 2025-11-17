@@ -1,32 +1,51 @@
 import pandas as pd
+import argparse
 
-file_path = 'hierarchical_analysis_results/high_ssim_tier_analysis.csv'
+def main():
+    parser = argparse.ArgumentParser(description="Investigate SSIM jump between 1.00 and 0.99-1.00")
+    parser.add_argument('--model_id', default='model2_main',
+                        help='Model ID to investigate (default: model2_main)')
+    parser.add_argument('--input_csv', default='hierarchical_analysis_results/high_ssim_tier_analysis.csv',
+                        help='Path to the input CSV file')
+    args = parser.parse_args()
 
-try:
-    df = pd.read_csv(file_path)
+    file_path = args.input_csv
+    model_id_to_investigate = args.model_id
 
-    # Filter for model2_main and the relevant ssim_bins
-    df_filtered = df[
-        (df['model_id'] == 'model2_main') & 
-        (df['ssim_bin'].isin(['1.00', '0.99-1.00']))
-    ].copy()
+    try:
+        df = pd.read_csv(file_path)
 
-    # Sort for easier comparison
-    df_filtered['ssim_bin'] = pd.Categorical(df_filtered['ssim_bin'], categories=['1.00', '0.99-1.00'], ordered=True)
-    df_filtered = df_filtered.sort_values(by='ssim_bin', ascending=False)
+        # Filter for the specified model and the relevant ssim_bins
+        df_filtered = df[
+            (df['model_id'] == model_id_to_investigate) &
+            (df['ssim_bin'].isin(['1.00', '0.99-1.00']))
+        ].copy()
 
-    print("Investigation Results for model2_main (SSIM 1.00 vs 0.99-1.00):")
-    print(df_filtered[[
-        'ssim_bin', 
-        'patch_count', 
-        'avg_local_ssim', 
-        'avg_lpips', 
-        'avg_delta_e', 
-        'avg_sharpness_diff_pct', 
-        'avg_artifact_total'
-    ]].to_string(index=False))
+        # Sort for easier comparison
+        df_filtered['ssim_bin'] = pd.Categorical(df_filtered['ssim_bin'], categories=['1.00', '0.99-1.00'], ordered=True)
+        df_filtered = df_filtered.sort_values(by='ssim_bin', ascending=False)
 
-except FileNotFoundError:
-    print(f"Error: File not found at {file_path}")
-except Exception as e:
-    print(f"An unexpected error occurred: {e}")
+        if df_filtered.empty:
+            print(f"No data found for model_id = '{model_id_to_investigate}'")
+            print("Available model_ids in the dataset:")
+            print(df['model_id'].unique())
+            return
+
+        print(f"Investigation Results for {model_id_to_investigate} (SSIM 1.00 vs 0.99-1.00):")
+        print(df_filtered[[
+            'ssim_bin',
+            'patch_count',
+            'avg_local_ssim',
+            'avg_lpips',
+            'avg_delta_e',
+            'avg_sharpness_diff_pct',
+            'avg_artifact_total'
+        ]].to_string(index=False))
+
+    except FileNotFoundError:
+        print(f"Error: File not found at {file_path}")
+    except Exception as e:
+        print(f"An unexpected error occurred: {e}")
+
+if __name__ == "__main__":
+    main()

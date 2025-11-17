@@ -464,6 +464,91 @@ class AnalysisModel:
             self.log_message(f"詳細:\n{traceback.format_exc()}\n")
             return 1, []
 
+    def run_hierarchical_degradation_analysis_model(self, model_id='model2_main'):
+        """階層的劣化分析（6ステップ）を実行"""
+        self.log_message("=" * 80 + "\n")
+        self.log_message("階層的劣化分析を開始します（データベースベース）\n")
+        self.log_message("=" * 80 + "\n\n")
+
+        db_path = self.db_path if hasattr(self, 'db_path') and self.db_path else 'lfv_analysis.db'
+        output_dir = 'hierarchical_analysis_results'
+
+        self.log_message(f"データベース: {db_path}\n")
+        self.log_message(f"モデルID: {model_id}\n")
+        self.log_message(f"出力ディレクトリ: {output_dir}\n\n")
+
+        steps = [
+            {
+                'name': 'ステップ1: SSIM因子トレンド分析',
+                'script': 'analyze_ssim_factor_trends.py',
+                'args': ['--db_path', db_path, '--output_csv', f'{output_dir}/ssim_factor_trends.csv']
+            },
+            {
+                'name': 'ステップ2: SSIM完全一致抽出',
+                'script': 'filter_ssim_perfect.py',
+                'args': ['--input_csv', f'{output_dir}/ssim_factor_trends.csv',
+                        '--output_csv', f'{output_dir}/ssim_perfect_match_analysis.csv']
+            },
+            {
+                'name': 'ステップ3: 劣化マップ生成',
+                'script': 'create_degradation_map.py',
+                'args': ['--db_path', db_path, '--output_dir', output_dir]
+            },
+            {
+                'name': 'ステップ4a: 高SSIM層抽出',
+                'script': 'filter_high_ssim_tiers.py',
+                'args': ['--input_csv', f'{output_dir}/ssim_factor_trends.csv',
+                        '--output_csv', f'{output_dir}/high_ssim_tier_analysis.csv']
+            },
+            {
+                'name': 'ステップ4b: 高SSIM層可視化',
+                'script': 'visualize_high_ssim_trends.py',
+                'args': ['--input_csv', f'{output_dir}/high_ssim_tier_analysis.csv',
+                        '--output_dir', f'{output_dir}/high_ssim_plots']
+            },
+            {
+                'name': 'ステップ5: SSIM急変調査',
+                'script': 'investigate_ssim_jump.py',
+                'args': ['--model_id', model_id,
+                        '--input_csv', f'{output_dir}/high_ssim_tier_analysis.csv']
+            },
+            {
+                'name': 'ステップ6: 完全一致パッチ分析',
+                'script': 'analyze_perfect_ssim_patches.py',
+                'args': ['--db_path', db_path, '--model_id', model_id]
+            }
+        ]
+
+        try:
+            for i, step in enumerate(steps, 1):
+                self.log_message("=" * 80 + "\n")
+                self.log_message(f"{step['name']} ({i}/{len(steps)})\n")
+                self.log_message("=" * 80 + "\n")
+
+                cmd = [sys.executable, step['script']] + step['args']
+                returncode, output_lines = self._run_command_internal(cmd)
+
+                if returncode != 0:
+                    self.log_message(f"\n❌ エラー: {step['name']}が失敗しました（終了コード: {returncode}）\n")
+                    self.log_message("後続のステップをスキップします。\n\n")
+                    return returncode, output_lines
+
+                self.log_message(f"✅ {step['name']}が完了しました\n\n")
+
+            self.log_message("=" * 80 + "\n")
+            self.log_message("✅ 階層的劣化分析が正常に完了しました\n")
+            self.log_message("=" * 80 + "\n")
+            self.log_message(f"\n結果は '{output_dir}' ディレクトリに保存されました。\n\n")
+
+            return 0, []
+
+        except Exception as e:
+            self.log_message(f"\n❌ エラー: 分析中に例外が発生しました\n")
+            self.log_message(f"エラー内容: {str(e)}\n")
+            import traceback
+            self.log_message(f"詳細:\n{traceback.format_exc()}\n")
+            return 1, []
+
     def run_hierarchical_analysis_model(self, user_specified_dir):
         timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
         
@@ -737,6 +822,10 @@ class App(tk.Tk):
 
         self.test_metrics_button = tk.Button(self.ground_truth_tab, text="メトリクス計算テスト", command=self.run_test_metrics, width=40, height=2, bg='#FFE5B4')
         self.test_metrics_button.pack(padx=5, pady=5)
+
+        self.hierarchical_degradation_button = tk.Button(self.ground_truth_tab, text="階層的劣化分析を実行（DB版・全6ステップ）", command=self.run_hierarchical_degradation_analysis, width=40, height=2, bg='#E1BEE7')
+        self.hierarchical_degradation_button.pack(padx=5, pady=5)
+
         self.ground_truth_tab.grid_columnconfigure(0, weight=1) # Allow button to expand
 
         # Main Analysis Tab Content
@@ -1113,6 +1202,22 @@ class App(tk.Tk):
 
     def run_test_metrics(self):
         self.run_command_in_thread(self.model.run_test_metrics_model)
+
+    def run_hierarchical_degradation_analysis(self):
+        # モデルIDの入力ダイアログを表示（オプション）
+        from tkinter import simpledialog
+        model_id = simpledialog.askstring(
+            "モデルID入力",
+            "モデルIDを入力してください:",
+            initialvalue="model2_main"
+        )
+        if model_id is None:  # キャンセルされた場合
+            return
+
+        self.model.set_parameters({
+            'db_path': self.db_path.get()
+        })
+        self.run_command_in_thread(lambda: self.model.run_hierarchical_degradation_analysis_model(model_id))
 
     def run_hierarchical_analysis(self):
         self.model.set_parameters({
