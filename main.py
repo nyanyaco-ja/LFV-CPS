@@ -336,6 +336,41 @@ class AnalysisModel:
 
         return self._run_command_internal(cmd)
 
+    def run_extract_perfect_ssim_model(self):
+        """SSIM=1.0ブロック完全抽出を実行"""
+        if not self.current_ground_truth_output_dir:
+            self.log_message("Error: Ground truth analysis directory not set.\n")
+            return 1, []
+
+        output_dir = self.current_ground_truth_output_dir
+        spatial_csv = os.path.join(output_dir, 'spatial_distribution_detailed.csv')
+        lfv_csv = os.path.join(output_dir, 'lfv_blocks.csv')
+
+        # ファイルの存在確認
+        if not os.path.exists(spatial_csv):
+            self.log_message(f"Error: {spatial_csv} not found.\n")
+            self.log_message("Please run 'Spatial Distribution Analysis' first.\n")
+            return 1, []
+
+        if not os.path.exists(lfv_csv):
+            self.log_message(f"Error: {lfv_csv} not found.\n")
+            self.log_message("Please run 'LFV Block Extraction' first.\n")
+            return 1, []
+
+        self.log_message(f"Extracting perfect SSIM (1.0) blocks...\n")
+        self.log_message(f"Input files:\n")
+        self.log_message(f"  - {spatial_csv}\n")
+        self.log_message(f"  - {lfv_csv}\n")
+
+        cmd = [
+            sys.executable, 'extract_perfect_ssim_blocks.py',
+            '--spatial_csv', spatial_csv,
+            '--lfv_csv', lfv_csv,
+            '--output_dir', output_dir
+        ]
+
+        return self._run_command_internal(cmd)
+
     def run_test_metrics_model(self):
         """メトリクス計算関数のテストを実行"""
         self.log_message("=" * 60 + "\n")
@@ -697,6 +732,9 @@ class App(tk.Tk):
         self.analyze_lfv_button = tk.Button(self.ground_truth_tab, text="LFV分析結果の可視化とレポート生成", command=self.run_analyze_lfv_results, width=40, height=2, bg='#E3F2FD')
         self.analyze_lfv_button.pack(padx=5, pady=5)
 
+        self.extract_perfect_ssim_button = tk.Button(self.ground_truth_tab, text="SSIM=1.0ブロック完全抽出（究極の証拠）", command=self.run_extract_perfect_ssim, width=40, height=2, bg='#FFF9C4')
+        self.extract_perfect_ssim_button.pack(padx=5, pady=5)
+
         self.test_metrics_button = tk.Button(self.ground_truth_tab, text="メトリクス計算テスト", command=self.run_test_metrics, width=40, height=2, bg='#FFE5B4')
         self.test_metrics_button.pack(padx=5, pady=5)
         self.ground_truth_tab.grid_columnconfigure(0, weight=1) # Allow button to expand
@@ -1039,6 +1077,39 @@ class App(tk.Tk):
         })
 
         self.run_command_in_thread(self.model.run_analyze_lfv_results_model)
+
+    def run_extract_perfect_ssim(self):
+        """SSIM=1.0ブロック完全抽出を実行（フォルダ自動検出機能付き）"""
+        analysis_dir = self.ground_truth_analysis_dir.get().strip()
+
+        # フォルダが設定されていない場合、最新フォルダを自動検出
+        if not analysis_dir:
+            latest_dir = self.find_latest_ground_truth_analysis_dir()
+            if latest_dir:
+                from tkinter import messagebox
+                response = messagebox.askyesnocancel(
+                    "フォルダ自動検出",
+                    f"以下の最新フォルダが見つかりました:\n\n{latest_dir}\n\nこのフォルダで実行しますか？"
+                )
+                if response is True:
+                    self.ground_truth_analysis_dir.set(latest_dir)
+                    analysis_dir = latest_dir
+                elif response is False:
+                    self.browse_ground_truth_analysis_dir()
+                    return
+                else:
+                    return
+            else:
+                from tkinter import messagebox
+                messagebox.showerror("エラー", "ground_truth_analysis_* フォルダが見つかりません。")
+                return
+
+        # モデルにパラメータを設定
+        self.model.set_parameters({
+            'current_ground_truth_output_dir': analysis_dir
+        })
+
+        self.run_command_in_thread(self.model.run_extract_perfect_ssim_model)
 
     def run_test_metrics(self):
         self.run_command_in_thread(self.model.run_test_metrics_model)
