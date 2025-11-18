@@ -146,6 +146,15 @@ def create_db_and_tables(db_path):
 
 def parse_json_data(json_data, model_id, image_id):
     """Parses JSON data and extracts relevant global metrics."""
+    # Helper function to safely get nested values
+    def safe_get(data, *keys):
+        """Safely get nested dictionary values, returning None if any key is None or missing."""
+        for key in keys:
+            if data is None:
+                return None
+            data = data.get(key) if isinstance(data, dict) else None
+        return data
+
     data = {
         'model_id': model_id,
         'image_id': image_id,
@@ -153,68 +162,68 @@ def parse_json_data(json_data, model_id, image_id):
         'processed_image_path': json_data.get('image2_path'),
         'timestamp': json_data.get('timestamp'),
 
-        'ssim_vs_original': json_data.get('ssim', {}).get('img2_vs_original'),
+        'ssim_vs_original': safe_get(json_data, 'ssim', 'img2_vs_original'),
         'ms_ssim_vs_original': json_data.get('ms_ssim'),
-        'psnr_vs_original': json_data.get('psnr', {}).get('img2_vs_original'),
-        'mae_vs_original': json_data.get('mae', {}).get('img2_vs_original'),
+        'psnr_vs_original': safe_get(json_data, 'psnr', 'img2_vs_original'),
+        'mae_vs_original': safe_get(json_data, 'mae', 'img2_vs_original'),
         'lpips_vs_original': json_data.get('lpips'),
-        'clip_similarity_vs_original': json_data.get('clip_similarity', {}).get('img2_vs_original'),
-        'delta_e_vs_original': json_data.get('color_distribution', {}).get('delta_e', {}).get('img2_vs_original'),
+        'clip_similarity_vs_original': safe_get(json_data, 'clip_similarity', 'img2_vs_original'),
+        'delta_e_vs_original': safe_get(json_data, 'color_distribution', 'delta_e', 'img2_vs_original'),
 
-        'sharpness_original': json_data.get('sharpness', {}).get('img1'),
-        'contrast_original': json_data.get('contrast', {}).get('img1'),
-        'entropy_original': json_data.get('entropy', {}).get('img1'),
-        'noise_original': json_data.get('noise', {}).get('img1'),
-        'artifact_block_original': json_data.get('artifacts', {}).get('img1_block_noise'),
-        'artifact_ringing_original': json_data.get('artifacts', {}).get('img1_ringing'),
-        'edges_density_original': json_data.get('edges', {}).get('img1_density'),
-        'high_freq_ratio_original': json_data.get('frequency_analysis', {}).get('img1', {}).get('high_freq_ratio'),
-        'texture_complexity_original': json_data.get('texture', {}).get('img1', {}).get('texture_complexity'),
-        'total_score_original': json_data.get('total_score', {}).get('img1'),
+        'sharpness_original': safe_get(json_data, 'sharpness', 'img1'),
+        'contrast_original': safe_get(json_data, 'contrast', 'img1'),
+        'entropy_original': safe_get(json_data, 'entropy', 'img1'),
+        'noise_original': safe_get(json_data, 'noise', 'img1'),
+        'artifact_block_original': safe_get(json_data, 'artifacts', 'img1_block_noise'),
+        'artifact_ringing_original': safe_get(json_data, 'artifacts', 'img1_ringing'),
+        'edges_density_original': safe_get(json_data, 'edges', 'img1_density'),
+        'high_freq_ratio_original': safe_get(json_data, 'frequency_analysis', 'img1', 'high_freq_ratio'),
+        'texture_complexity_original': safe_get(json_data, 'texture', 'img1', 'texture_complexity'),
+        'total_score_original': safe_get(json_data, 'total_score', 'img1'),
 
-        'sharpness_processed': json_data.get('sharpness', {}).get('img2'),
-        'contrast_processed': json_data.get('contrast', {}).get('img2'),
-        'entropy_processed': json_data.get('entropy', {}).get('img2'),
-        'noise_processed': json_data.get('noise', {}).get('img2'),
-        'artifact_block_processed': json_data.get('artifacts', {}).get('img2_block_noise'),
-        'artifact_ringing_processed': json_data.get('artifacts', {}).get('img2_ringing'),
-        'edges_density_processed': json_data.get('edges', {}).get('img2_density'),
-        'high_freq_ratio_processed': json_data.get('frequency_analysis', {}).get('img2', {}).get('high_freq_ratio'),
-        'texture_complexity_processed': json_data.get('texture', {}).get('img2', {}).get('texture_complexity'),
-        'total_score_processed': json_data.get('total_score', {}).get('img2'),
+        'sharpness_processed': safe_get(json_data, 'sharpness', 'img2'),
+        'contrast_processed': safe_get(json_data, 'contrast', 'img2'),
+        'entropy_processed': safe_get(json_data, 'entropy', 'img2'),
+        'noise_processed': safe_get(json_data, 'noise', 'img2'),
+        'artifact_block_processed': safe_get(json_data, 'artifacts', 'img2_block_noise'),
+        'artifact_ringing_processed': safe_get(json_data, 'artifacts', 'img2_ringing'),
+        'edges_density_processed': safe_get(json_data, 'edges', 'img2_density'),
+        'high_freq_ratio_processed': safe_get(json_data, 'frequency_analysis', 'img2', 'high_freq_ratio'),
+        'texture_complexity_processed': safe_get(json_data, 'texture', 'img2', 'texture_complexity'),
+        'total_score_processed': safe_get(json_data, 'total_score', 'img2'),
 
-        'sharpness_difference_pct': json_data.get('sharpness', {}).get('difference_pct'),
-        'contrast_difference_pct': json_data.get('contrast', {}).get('difference_pct'),
-        'edges_difference_pct': json_data.get('edges', {}).get('difference_pct'),
-        'noise_ratio': json_data.get('noise', {}).get('noise_ratio'),
-        'artifact_ratio': json_data.get('artifacts', {}).get('artifact_ratio'),
-        'texture_preservation_ratio': json_data.get('texture', {}).get('preservation_ratio'),
-        'entropy_preservation_ratio': json_data.get('entropy', {}).get('preservation_ratio'),
+        'sharpness_difference_pct': safe_get(json_data, 'sharpness', 'difference_pct'),
+        'contrast_difference_pct': safe_get(json_data, 'contrast', 'difference_pct'),
+        'edges_difference_pct': safe_get(json_data, 'edges', 'difference_pct'),
+        'noise_ratio': safe_get(json_data, 'noise', 'noise_ratio'),
+        'artifact_ratio': safe_get(json_data, 'artifacts', 'artifact_ratio'),
+        'texture_preservation_ratio': safe_get(json_data, 'texture', 'preservation_ratio'),
+        'entropy_preservation_ratio': safe_get(json_data, 'entropy', 'preservation_ratio'),
 
-        'mae_img1_diff_ratio': json_data.get('mae', {}).get('img1_diff_ratio'),
-        'mae_img2_diff_ratio': json_data.get('mae', {}).get('img2_diff_ratio'),
-        'mae_img1_text_mae': json_data.get('mae', {}).get('img1_text_mae'),
-        'mae_img2_text_mae': json_data.get('mae', {}).get('img2_text_mae'),
-        'text_region_ratio': json_data.get('mae', {}).get('text_region_ratio'),
-        'clip_is_document': json_data.get('clip_similarity', {}).get('is_document'),
+        'mae_img1_diff_ratio': safe_get(json_data, 'mae', 'img1_diff_ratio'),
+        'mae_img2_diff_ratio': safe_get(json_data, 'mae', 'img2_diff_ratio'),
+        'mae_img1_text_mae': safe_get(json_data, 'mae', 'img1_text_mae'),
+        'mae_img2_text_mae': safe_get(json_data, 'mae', 'img2_text_mae'),
+        'text_region_ratio': safe_get(json_data, 'mae', 'text_region_ratio'),
+        'clip_is_document': safe_get(json_data, 'clip_similarity', 'is_document'),
         'histogram_correlation': json_data.get('histogram_correlation'),
-        'local_quality_mean_ssim': json_data.get('local_quality', {}).get('mean_ssim'),
-        'local_quality_min_ssim': json_data.get('local_quality', {}).get('min_ssim'),
-        'local_quality_max_ssim': json_data.get('local_quality', {}).get('max_ssim'),
-        'local_quality_std_ssim': json_data.get('local_quality', {}).get('std_ssim'),
+        'local_quality_mean_ssim': safe_get(json_data, 'local_quality', 'mean_ssim'),
+        'local_quality_min_ssim': safe_get(json_data, 'local_quality', 'min_ssim'),
+        'local_quality_max_ssim': safe_get(json_data, 'local_quality', 'max_ssim'),
+        'local_quality_std_ssim': safe_get(json_data, 'local_quality', 'std_ssim'),
 
-        'lab_L_mean_original': json_data.get('color_distribution', {}).get('img1', {}).get('LAB', {}).get('L_mean'),
-        'lab_L_std_original': json_data.get('color_distribution', {}).get('img1', {}).get('LAB', {}).get('L_std'),
-        'lab_a_mean_original': json_data.get('color_distribution', {}).get('img1', {}).get('LAB', {}).get('a_mean'),
-        'lab_a_std_original': json_data.get('color_distribution', {}).get('img1', {}).get('LAB', {}).get('a_std'),
-        'lab_b_mean_original': json_data.get('color_distribution', {}).get('img1', {}).get('LAB', {}).get('b_mean'),
-        'lab_b_std_original': json_data.get('color_distribution', {}).get('img1', {}).get('LAB', {}).get('b_std'),
-        'lab_L_mean_processed': json_data.get('color_distribution', {}).get('img2', {}).get('LAB', {}).get('L_mean'),
-        'lab_L_std_processed': json_data.get('color_distribution', {}).get('img2', {}).get('LAB', {}).get('L_std'),
-        'lab_a_mean_processed': json_data.get('color_distribution', {}).get('img2', {}).get('LAB', {}).get('a_mean'),
-        'lab_a_std_processed': json_data.get('color_distribution', {}).get('img2', {}).get('LAB', {}).get('a_std'),
-        'lab_b_mean_processed': json_data.get('color_distribution', {}).get('img2', {}).get('LAB', {}).get('b_mean'),
-        'lab_b_std_processed': json_data.get('color_distribution', {}).get('img2', {}).get('LAB', {}).get('b_std'),
+        'lab_L_mean_original': safe_get(json_data, 'color_distribution', 'img1', 'LAB', 'L_mean'),
+        'lab_L_std_original': safe_get(json_data, 'color_distribution', 'img1', 'LAB', 'L_std'),
+        'lab_a_mean_original': safe_get(json_data, 'color_distribution', 'img1', 'LAB', 'a_mean'),
+        'lab_a_std_original': safe_get(json_data, 'color_distribution', 'img1', 'LAB', 'a_std'),
+        'lab_b_mean_original': safe_get(json_data, 'color_distribution', 'img1', 'LAB', 'b_mean'),
+        'lab_b_std_original': safe_get(json_data, 'color_distribution', 'img1', 'LAB', 'b_std'),
+        'lab_L_mean_processed': safe_get(json_data, 'color_distribution', 'img2', 'LAB', 'L_mean'),
+        'lab_L_std_processed': safe_get(json_data, 'color_distribution', 'img2', 'LAB', 'L_std'),
+        'lab_a_mean_processed': safe_get(json_data, 'color_distribution', 'img2', 'LAB', 'a_mean'),
+        'lab_a_std_processed': safe_get(json_data, 'color_distribution', 'img2', 'LAB', 'a_std'),
+        'lab_b_mean_processed': safe_get(json_data, 'color_distribution', 'img2', 'LAB', 'b_mean'),
+        'lab_b_std_processed': safe_get(json_data, 'color_distribution', 'img2', 'LAB', 'b_std'),
     }
     # Handle Infinity values for PSNR
     if data['psnr_vs_original'] == float('inf'):
@@ -613,9 +622,15 @@ def calculate_frequency_ratios(image_gray):
         else:
             return 0.5, 0.5
 
-def import_ground_truth_data(root_dir, db_path):
+def import_ground_truth_data(root_dir, db_path, original_images_dir=None, processed_images_dir=None):
     """
     Traverses the directory structure, calculates block-level metrics, and imports data into the DB.
+
+    Args:
+        root_dir: Root directory containing the analysis results
+        db_path: Path to the SQLite database
+        original_images_dir: Directory containing original images (optional, auto-detected if not provided)
+        processed_images_dir: Directory containing processed images (optional, auto-detected if not provided)
     """
     root_path = Path(root_dir)
     if not root_path.is_dir():
@@ -623,6 +638,22 @@ def import_ground_truth_data(root_dir, db_path):
         return
 
     create_db_and_tables(db_path)
+
+    # Auto-detect image directories if not provided
+    if original_images_dir is None:
+        # Try images_base subdirectory
+        candidate = root_path / 'images_base'
+        if candidate.exists() and candidate.is_dir():
+            original_images_dir = str(candidate)
+            print(f"Auto-detected original images directory: {original_images_dir}")
+        else:
+            print(f"Warning: Could not auto-detect original images directory. Looked for: {candidate}")
+
+    if processed_images_dir is None:
+        # Try root directory for processed images
+        processed_images_dir = str(root_path)
+        print(f"Auto-detected processed images directory: {processed_images_dir}")
+
     conn = None
     try:
         conn = sqlite3.connect(db_path)
@@ -631,14 +662,16 @@ def import_ground_truth_data(root_dir, db_path):
             return
 
         current_detailed_dir = root_path
-        model_dirs = list(current_detailed_dir.glob('*'))
+        # Filter only directories, excluding 'images_base'
+        model_dirs = [d for d in current_detailed_dir.glob('*') if d.is_dir() and d.name != 'images_base']
         if not model_dirs:
             print(f"No model directories found in {current_detailed_dir}")
             return
 
         for model_dir in model_dirs:
             model_id = model_dir.name
-            image_dirs = list(model_dir.glob('*'))
+            # Filter only directories
+            image_dirs = [d for d in model_dir.glob('*') if d.is_dir()]
             if not image_dirs:
                 print(f"No image directories found in {model_dir}")
                 continue
@@ -665,25 +698,54 @@ def import_ground_truth_data(root_dir, db_path):
                 df_local_data = pd.read_csv(csv_file)
 
                 # Get image paths from JSON data
-                original_img_path = json_data.get('original_path')
-                processed_img_path = json_data.get('image2_path')
+                original_img_path_json = json_data.get('original_path')
+                processed_img_path_json = json_data.get('image2_path')
 
-                if not original_img_path or not processed_img_path:
+                if not original_img_path_json or not processed_img_path_json:
                     print(f"Warning: Image paths not found in JSON for {image_id}, skipping block analysis.")
                     continue
-                
-                # Construct absolute paths if they are relative
-                if not os.path.isabs(original_img_path):
-                    original_img_path = os.path.join(image_dir, original_img_path)
-                if not os.path.isabs(processed_img_path):
-                    processed_img_path = os.path.join(image_dir, processed_img_path)
+
+                # Helper function to find image locally
+                def find_image(json_path, search_dir, image_type):
+                    """Find image locally, trying JSON path first, then search directory."""
+                    # Try the JSON path as-is
+                    if os.path.exists(json_path):
+                        return json_path
+
+                    # Extract filename from JSON path
+                    filename = os.path.basename(json_path)
+
+                    # Try in specified search directory
+                    if search_dir:
+                        candidate = os.path.join(search_dir, filename)
+                        if os.path.exists(candidate):
+                            return candidate
+
+                    # Try in current image_dir (convert Path to string)
+                    candidate = str(image_dir / filename)
+                    if os.path.exists(candidate):
+                        return candidate
+
+                    print(f"Warning: Could not find {image_type} image: {json_path}")
+                    print(f"  Searched in: {search_dir}, {str(image_dir)}")
+                    return None
+
+                # Find images locally
+                original_img_path = find_image(original_img_path_json, original_images_dir, "original")
+                processed_img_path = find_image(processed_img_path_json, processed_images_dir, "processed")
+
+                if not original_img_path or not processed_img_path:
+                    print(f"Skipping block analysis for {image_id}")
+                    continue
 
                 # Load images
                 img_original = cv2.imread(original_img_path, cv2.IMREAD_GRAYSCALE)
                 img_processed = cv2.imread(processed_img_path, cv2.IMREAD_GRAYSCALE)
 
                 if img_original is None or img_processed is None:
-                    print(f"Warning: Could not read images for {image_id}, skipping block analysis.")
+                    print(f"Warning: Could not read images for {image_id}")
+                    print(f"  Original: {original_img_path}")
+                    print(f"  Processed: {processed_img_path}")
                     continue
                 
                 # Prepare new columns
@@ -761,9 +823,11 @@ def main():
     parser = argparse.ArgumentParser(description="Import ground truth analysis data into a new SQLite database.")
     parser.add_argument('--root_dir', required=True, help='Root directory containing detailed_* folders.')
     parser.add_argument('--db_path', default='ground_truth_analysis.db', help='Path to the output SQLite database file.')
+    parser.add_argument('--original_images_dir', default=None, help='Directory containing original images (auto-detected if not provided).')
+    parser.add_argument('--processed_images_dir', default=None, help='Directory containing processed images (auto-detected if not provided).')
     args = parser.parse_args()
 
-    import_ground_truth_data(args.root_dir, args.db_path)
+    import_ground_truth_data(args.root_dir, args.db_path, args.original_images_dir, args.processed_images_dir)
 
 if __name__ == "__main__":
     main()
