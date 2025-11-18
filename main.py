@@ -677,14 +677,14 @@ class App(tk.Tk):
         self.strong_corr_threshold = tk.DoubleVar(value=0.7)
         self.moderate_corr_lower = tk.DoubleVar(value=0.4)
         self.moderate_corr_upper = tk.DoubleVar(value=0.7)
-        # LFV Detection Thresholds (Correct Theory - Multi-Factor)
+        # LFV Detection Thresholds (Data-driven, 99th percentile from 23.9M blocks)
         self.lfv_ssim_threshold = tk.DoubleVar(value=0.9)  # ≥ 0.9 (高SSIM)
-        # Delta thresholds (multi-factor degradation detection)
-        self.lfv_artifact_threshold = tk.DoubleVar(value=5.0)
-        self.lfv_noise_threshold = tk.DoubleVar(value=0.05)
-        self.lfv_texture_threshold = tk.DoubleVar(value=3.0)
-        self.lfv_sharpness_threshold = tk.DoubleVar(value=100.0)
-        self.lfv_edges_threshold = tk.DoubleVar(value=5.0)
+        # Delta thresholds (statistical outlier detection, detects top 1% as LFV)
+        self.lfv_artifact_threshold = tk.DoubleVar(value=3.94)   # 99th percentile
+        self.lfv_noise_threshold = tk.DoubleVar(value=0.0008)    # 99th percentile
+        self.lfv_texture_threshold = tk.DoubleVar(value=4.51)    # 99th percentile
+        self.lfv_sharpness_threshold = tk.DoubleVar(value=886.7) # mean - 3σ (lower tail)
+        self.lfv_edges_threshold = tk.DoubleVar(value=5.02)      # mean - 3σ (lower tail)
 
         # Spatial Analysis Output Directory Variables
         self.hierarchical_output_base_dir = "hierarchical_analysis_results"
@@ -768,23 +768,23 @@ class App(tk.Tk):
 
         tk.Label(lfv_delta_frame, text="ΔArtifact > ").pack(side='left')
         tk.Entry(lfv_delta_frame, textvariable=self.lfv_artifact_threshold, width=5).pack(side='left')
-        tk.Label(lfv_delta_frame, text="(5.0)", fg="gray", font=("", 8)).pack(side='left', padx=(0, 10))
+        tk.Label(lfv_delta_frame, text="(3.94)", fg="gray", font=("", 8)).pack(side='left', padx=(0, 10))
 
         tk.Label(lfv_delta_frame, text="ΔNoise > ").pack(side='left')
         tk.Entry(lfv_delta_frame, textvariable=self.lfv_noise_threshold, width=5).pack(side='left')
-        tk.Label(lfv_delta_frame, text="(0.05)", fg="gray", font=("", 8)).pack(side='left', padx=(0, 10))
+        tk.Label(lfv_delta_frame, text="(0.0008)", fg="gray", font=("", 8)).pack(side='left', padx=(0, 10))
 
         tk.Label(lfv_delta_frame, text="ΔTexture > ").pack(side='left')
         tk.Entry(lfv_delta_frame, textvariable=self.lfv_texture_threshold, width=5).pack(side='left')
-        tk.Label(lfv_delta_frame, text="(3.0)", fg="gray", font=("", 8)).pack(side='left', padx=(0, 10))
+        tk.Label(lfv_delta_frame, text="(4.51)", fg="gray", font=("", 8)).pack(side='left', padx=(0, 10))
 
         tk.Label(lfv_delta_frame, text="ΔSharp < -").pack(side='left')
         tk.Entry(lfv_delta_frame, textvariable=self.lfv_sharpness_threshold, width=5).pack(side='left')
-        tk.Label(lfv_delta_frame, text="(100)", fg="gray", font=("", 8)).pack(side='left', padx=(0, 10))
+        tk.Label(lfv_delta_frame, text="(886.7)", fg="gray", font=("", 8)).pack(side='left', padx=(0, 10))
 
         tk.Label(lfv_delta_frame, text="ΔEdges < -").pack(side='left')
         tk.Entry(lfv_delta_frame, textvariable=self.lfv_edges_threshold, width=5).pack(side='left')
-        tk.Label(lfv_delta_frame, text="(5.0)", fg="gray", font=("", 8)).pack(side='left')
+        tk.Label(lfv_delta_frame, text="(5.02)", fg="gray", font=("", 8)).pack(side='left')
 
         # Ground Truth Data Import Group
         ground_truth_frame_group = ttk.LabelFrame(self.input_tab, text="グラウンドトゥルースデータ設定")
