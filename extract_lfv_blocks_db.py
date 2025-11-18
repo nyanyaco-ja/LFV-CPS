@@ -20,12 +20,12 @@ def extract_lfv_blocks_from_db(db_path, output_dir,
                                 noise_threshold=0.05,
                                 texture_threshold=3.0,
                                 sharpness_threshold=100.0,
-                                edges_threshold=5.0,
-                                absolute_artifact_threshold=15.0,
-                                absolute_noise_threshold=0.15,
-                                absolute_ringing_threshold=8.0):
+                                edges_threshold=5.0):
     """
     SQLiteデータベースから直接LFVブロックを抽出（メモリ効率的）
+
+    LFV検出: DELTA基準のみ（処理による変化）
+    - 絶対値基準は削除されました（元画像の品質ではなく、処理による劣化を検出）
 
     Parameters:
     -----------
@@ -33,7 +33,18 @@ def extract_lfv_blocks_from_db(db_path, output_dir,
         ground_truth_analysis.db のパス
     output_dir : str
         出力ディレクトリ
-    その他のパラメータ: LFV検出の閾値
+    ssim_threshold : float
+        SSIM閾値（デフォルト: 0.9）
+    artifact_threshold : float
+        Delta artifact閾値（デフォルト: 5.0）
+    noise_threshold : float
+        Delta noise閾値（デフォルト: 0.05）
+    texture_threshold : float
+        Delta texture閾値（デフォルト: 3.0）
+    sharpness_threshold : float
+        Delta sharpness閾値（デフォルト: 100.0, 負の値で判定）
+    edges_threshold : float
+        Delta edges閾値（デフォルト: 5.0, 負の値で判定）
     """
     print(f"Connecting to database at {db_path}...")
 
@@ -48,20 +59,17 @@ def extract_lfv_blocks_from_db(db_path, output_dir,
             return
 
         print(f"\n{'='*70}")
-        print(f"LFV Detection Parameters (SQLite-based, Memory Efficient)")
+        print(f"LFV Detection Parameters (SQLite-based, DELTA-ONLY)")
         print(f"{'='*70}")
         print(f"SSIM Threshold: ≥ {ssim_threshold}")
-        print(f"\nDelta Thresholds:")
+        print(f"\nDelta Thresholds (Processing-induced degradation):")
         print(f"  Artifact: > {artifact_threshold}")
         print(f"  Noise: > {noise_threshold}")
         print(f"  Ringing: > {artifact_threshold * 0.5}")
         print(f"  Texture: > {texture_threshold}")
         print(f"  Sharpness: < -{sharpness_threshold}")
         print(f"  Edges: < -{edges_threshold}")
-        print(f"\nAbsolute Thresholds:")
-        print(f"  Artifact: > {absolute_artifact_threshold}")
-        print(f"  Noise: > {absolute_noise_threshold}")
-        print(f"  Ringing: > {absolute_ringing_threshold}")
+        print(f"\nNote: Absolute thresholds removed (focus on processing changes)")
         print(f"{'='*70}\n")
 
         # Step 1: Count total blocks and high SSIM blocks
@@ -131,16 +139,14 @@ def extract_lfv_blocks_from_db(db_path, output_dir,
         SELECT *
         FROM blocks_with_deltas
         WHERE
-            -- Degradation conditions (multi-factor OR)
+            -- Degradation conditions (multi-factor OR, DELTA-ONLY for true LFV detection)
+            -- Only checks changes caused by processing, not original image quality
             (delta_artifact_block > {artifact_threshold})
             OR (delta_noise > {noise_threshold})
             OR (delta_artifact_ringing > {artifact_threshold * 0.5})
             OR (delta_texture > {texture_threshold})
             OR (delta_sharpness < -{sharpness_threshold})
             OR (delta_edges < -{edges_threshold})
-            OR (artifact_block_original_block > {absolute_artifact_threshold})
-            OR (noise_original_block > {absolute_noise_threshold})
-            OR (artifact_ringing_original_block > {absolute_ringing_threshold})
         """
 
         print("Extracting LFV blocks from database...")
@@ -253,10 +259,7 @@ def extract_lfv_blocks_from_db(db_path, output_dir,
                 'delta_noise_threshold',
                 'delta_texture_threshold',
                 'delta_sharpness_threshold',
-                'delta_edges_threshold',
-                'absolute_artifact_threshold',
-                'absolute_noise_threshold',
-                'absolute_ringing_threshold'
+                'delta_edges_threshold'
             ],
             'value': [
                 total_blocks,
@@ -272,10 +275,7 @@ def extract_lfv_blocks_from_db(db_path, output_dir,
                 noise_threshold,
                 texture_threshold,
                 sharpness_threshold,
-                edges_threshold,
-                absolute_artifact_threshold,
-                absolute_noise_threshold,
-                absolute_ringing_threshold
+                edges_threshold
             ]
         }
 
@@ -318,12 +318,6 @@ def main():
                        help='Delta sharpness threshold (default: 100.0)')
     parser.add_argument('--edges_threshold', type=float, default=5.0,
                        help='Delta edges threshold (default: 5.0)')
-    parser.add_argument('--absolute_artifact_threshold', type=float, default=15.0,
-                       help='Absolute artifact threshold (default: 15.0)')
-    parser.add_argument('--absolute_noise_threshold', type=float, default=0.15,
-                       help='Absolute noise threshold (default: 0.15)')
-    parser.add_argument('--absolute_ringing_threshold', type=float, default=8.0,
-                       help='Absolute ringing threshold (default: 8.0)')
 
     args = parser.parse_args()
 
@@ -335,10 +329,7 @@ def main():
         args.noise_threshold,
         args.texture_threshold,
         args.sharpness_threshold,
-        args.edges_threshold,
-        args.absolute_artifact_threshold,
-        args.absolute_noise_threshold,
-        args.absolute_ringing_threshold
+        args.edges_threshold
     )
 
 if __name__ == "__main__":

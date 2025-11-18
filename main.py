@@ -52,9 +52,6 @@ class AnalysisModel:
         self.lfv_texture_threshold = params.get('lfv_texture_threshold')
         self.lfv_sharpness_threshold = params.get('lfv_sharpness_threshold')
         self.lfv_edges_threshold = params.get('lfv_edges_threshold')
-        self.lfv_absolute_artifact_threshold = params.get('lfv_absolute_artifact_threshold')
-        self.lfv_absolute_noise_threshold = params.get('lfv_absolute_noise_threshold')
-        self.lfv_absolute_ringing_threshold = params.get('lfv_absolute_ringing_threshold')
 
     def _run_command_internal(self, cmd):
         self.log_message(f"Running command: {' '.join(cmd)}\n")
@@ -296,10 +293,7 @@ class AnalysisModel:
                 '--noise_threshold', str(self.lfv_noise_threshold),
                 '--texture_threshold', str(self.lfv_texture_threshold),
                 '--sharpness_threshold', str(self.lfv_sharpness_threshold),
-                '--edges_threshold', str(self.lfv_edges_threshold),
-                '--absolute_artifact_threshold', str(self.lfv_absolute_artifact_threshold),
-                '--absolute_noise_threshold', str(self.lfv_absolute_noise_threshold),
-                '--absolute_ringing_threshold', str(self.lfv_absolute_ringing_threshold)
+                '--edges_threshold', str(self.lfv_edges_threshold)
             ]
         elif os.path.exists(input_csv):
             # Fallback to CSV-based approach
@@ -315,10 +309,7 @@ class AnalysisModel:
                 '--noise_threshold', str(self.lfv_noise_threshold),
                 '--texture_threshold', str(self.lfv_texture_threshold),
                 '--sharpness_threshold', str(self.lfv_sharpness_threshold),
-                '--edges_threshold', str(self.lfv_edges_threshold),
-                '--absolute_artifact_threshold', str(self.lfv_absolute_artifact_threshold),
-                '--absolute_noise_threshold', str(self.lfv_absolute_noise_threshold),
-                '--absolute_ringing_threshold', str(self.lfv_absolute_ringing_threshold)
+                '--edges_threshold', str(self.lfv_edges_threshold)
             ]
         else:
             self.log_message(f"Error: Neither database nor CSV found.\n")
@@ -694,10 +685,6 @@ class App(tk.Tk):
         self.lfv_texture_threshold = tk.DoubleVar(value=3.0)
         self.lfv_sharpness_threshold = tk.DoubleVar(value=100.0)
         self.lfv_edges_threshold = tk.DoubleVar(value=5.0)
-        # Absolute thresholds (high value detection)
-        self.lfv_absolute_artifact_threshold = tk.DoubleVar(value=15.0)
-        self.lfv_absolute_noise_threshold = tk.DoubleVar(value=0.15)
-        self.lfv_absolute_ringing_threshold = tk.DoubleVar(value=8.0)
 
         # Spatial Analysis Output Directory Variables
         self.hierarchical_output_base_dir = "hierarchical_analysis_results"
@@ -798,22 +785,6 @@ class App(tk.Tk):
         tk.Label(lfv_delta_frame, text="ΔEdges < -").pack(side='left')
         tk.Entry(lfv_delta_frame, textvariable=self.lfv_edges_threshold, width=5).pack(side='left')
         tk.Label(lfv_delta_frame, text="(5.0)", fg="gray", font=("", 8)).pack(side='left')
-
-        # Absolute Thresholds (high value detection)
-        lfv_absolute_frame = ttk.LabelFrame(thresholds_frame, text="絶対値閾値 (高値検出)")
-        lfv_absolute_frame.grid(row=7, column=0, columnspan=3, sticky='ew', padx=5, pady=5)
-
-        tk.Label(lfv_absolute_frame, text="Artifact > ").pack(side='left')
-        tk.Entry(lfv_absolute_frame, textvariable=self.lfv_absolute_artifact_threshold, width=5).pack(side='left')
-        tk.Label(lfv_absolute_frame, text="(推奨15.0)", fg="gray", font=("", 8)).pack(side='left', padx=(5, 15))
-
-        tk.Label(lfv_absolute_frame, text="Noise > ").pack(side='left')
-        tk.Entry(lfv_absolute_frame, textvariable=self.lfv_absolute_noise_threshold, width=5).pack(side='left')
-        tk.Label(lfv_absolute_frame, text="(推奨0.15)", fg="gray", font=("", 8)).pack(side='left', padx=(5, 15))
-
-        tk.Label(lfv_absolute_frame, text="Ringing > ").pack(side='left')
-        tk.Entry(lfv_absolute_frame, textvariable=self.lfv_absolute_ringing_threshold, width=5).pack(side='left')
-        tk.Label(lfv_absolute_frame, text="(推奨8.0)", fg="gray", font=("", 8)).pack(side='left')
 
         # Ground Truth Data Import Group
         ground_truth_frame_group = ttk.LabelFrame(self.input_tab, text="グラウンドトゥルースデータ設定")
@@ -1182,10 +1153,7 @@ class App(tk.Tk):
             'lfv_noise_threshold': self.lfv_noise_threshold.get(),
             'lfv_texture_threshold': self.lfv_texture_threshold.get(),
             'lfv_sharpness_threshold': self.lfv_sharpness_threshold.get(),
-            'lfv_edges_threshold': self.lfv_edges_threshold.get(),
-            'lfv_absolute_artifact_threshold': self.lfv_absolute_artifact_threshold.get(),
-            'lfv_absolute_noise_threshold': self.lfv_absolute_noise_threshold.get(),
-            'lfv_absolute_ringing_threshold': self.lfv_absolute_ringing_threshold.get()
+            'lfv_edges_threshold': self.lfv_edges_threshold.get()
         })
 
         self.run_command_in_thread(self.model.run_extract_lfv_model)
