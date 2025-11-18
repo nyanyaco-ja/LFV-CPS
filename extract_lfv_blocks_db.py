@@ -15,12 +15,12 @@ import argparse
 import os
 
 def extract_lfv_blocks_from_db(db_path, output_dir,
-                                ssim_threshold=0.9,
-                                artifact_threshold=5.0,
-                                noise_threshold=0.05,
-                                texture_threshold=3.0,
-                                sharpness_threshold=100.0,
-                                edges_threshold=5.0):
+                                ssim_threshold=0.95,
+                                artifact_threshold=3.94,
+                                noise_threshold=0.0008,
+                                texture_threshold=4.51,
+                                sharpness_threshold=886.7,
+                                edges_threshold=5.02):
     """
     SQLiteデータベースから直接LFVブロックを抽出（メモリ効率的）
 
@@ -34,17 +34,17 @@ def extract_lfv_blocks_from_db(db_path, output_dir,
     output_dir : str
         出力ディレクトリ
     ssim_threshold : float
-        SSIM閾値（デフォルト: 0.9）
+        SSIM閾値（デフォルト: 0.95, 非常に高い構造的類似度）
     artifact_threshold : float
-        Delta artifact閾値（デフォルト: 5.0）
+        Delta artifact閾値（デフォルト: 3.94, 99th %ile）
     noise_threshold : float
-        Delta noise閾値（デフォルト: 0.05）
+        Delta noise閾値（デフォルト: 0.0008, 99th %ile）
     texture_threshold : float
-        Delta texture閾値（デフォルト: 3.0）
+        Delta texture閾値（デフォルト: 4.51, 99th %ile）
     sharpness_threshold : float
-        Delta sharpness閾値（デフォルト: 100.0, 負の値で判定）
+        Delta sharpness閾値（デフォルト: 886.7, mean-3σ, 負の値で判定）
     edges_threshold : float
-        Delta edges閾値（デフォルト: 5.0, 負の値で判定）
+        Delta edges閾値（デフォルト: 5.02, mean-3σ, 負の値で判定）
     """
     print(f"Connecting to database at {db_path}...")
 
@@ -306,18 +306,18 @@ def main():
                        help='Path to the SQLite database file.')
     parser.add_argument('--output_dir', default='.',
                        help='Directory to save the output files.')
-    parser.add_argument('--ssim_threshold', type=float, default=0.9,
-                       help='SSIM threshold (default: 0.9)')
-    parser.add_argument('--artifact_threshold', type=float, default=5.0,
-                       help='Delta artifact threshold (default: 5.0)')
-    parser.add_argument('--noise_threshold', type=float, default=0.05,
-                       help='Delta noise threshold (default: 0.05)')
-    parser.add_argument('--texture_threshold', type=float, default=3.0,
-                       help='Delta texture threshold (default: 3.0)')
-    parser.add_argument('--sharpness_threshold', type=float, default=100.0,
-                       help='Delta sharpness threshold (default: 100.0)')
-    parser.add_argument('--edges_threshold', type=float, default=5.0,
-                       help='Delta edges threshold (default: 5.0)')
+    parser.add_argument('--ssim_threshold', type=float, default=0.95,
+                       help='SSIM threshold (default: 0.95)')
+    parser.add_argument('--artifact_threshold', type=float, default=3.94,
+                       help='Delta artifact threshold (default: 3.94, 99th percentile)')
+    parser.add_argument('--noise_threshold', type=float, default=0.0008,
+                       help='Delta noise threshold (default: 0.0008, 99th percentile)')
+    parser.add_argument('--texture_threshold', type=float, default=4.51,
+                       help='Delta texture threshold (default: 4.51, 99th percentile)')
+    parser.add_argument('--sharpness_threshold', type=float, default=886.7,
+                       help='Delta sharpness threshold (default: 886.7, mean-3σ)')
+    parser.add_argument('--edges_threshold', type=float, default=5.02,
+                       help='Delta edges threshold (default: 5.02, mean-3σ)')
 
     args = parser.parse_args()
 

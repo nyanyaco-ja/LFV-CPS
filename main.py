@@ -678,7 +678,7 @@ class App(tk.Tk):
         self.moderate_corr_lower = tk.DoubleVar(value=0.4)
         self.moderate_corr_upper = tk.DoubleVar(value=0.7)
         # LFV Detection Thresholds (Data-driven, 99th percentile from 23.9M blocks)
-        self.lfv_ssim_threshold = tk.DoubleVar(value=0.9)  # ≥ 0.9 (高SSIM)
+        self.lfv_ssim_threshold = tk.DoubleVar(value=0.95)  # ≥ 0.95 (非常に高いSSIM、強い逆説)
         # Delta thresholds (statistical outlier detection, detects top 1% as LFV)
         self.lfv_artifact_threshold = tk.DoubleVar(value=3.94)   # 99th percentile
         self.lfv_noise_threshold = tk.DoubleVar(value=0.0008)    # 99th percentile
