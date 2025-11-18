@@ -1,0 +1,680 @@
+# LFV分析用 入力データ仕様書
+
+## LFVとは？
+
+**LFV (Local Failure Verification)** = 局所的失敗検証
+
+### 定義
+
+LFVは、画像処理における**逆説的な品質劣化現象**を検出する手法です。
+
+```
+高いSSIM（構造的類似度） ≥ 0.95  ← 「非常に似ている」
+        ＋
+局所的な品質劣化（Delta > 閾値）  ← 「でも劣化している」
+        ↓
+     LFV検出（逆説）
+```
+
+### なぜ重要か？
+
+- **SSIMの限界を暴露**: SSIM（構造的類似度）は広く使われる品質評価指標ですが、SSIMが高くても実際には劣化が起きている場合があります
+- **局所的な問題を検出**: 画像全体では良好に見えても、ブロック単位では品質劣化が発生
+- **処理アルゴリズムの評価**: どの処理がLFVを引き起こすかを定量的に評価
+
+### 検出条件
+
+LFVは以下の**2つの条件を同時に満たす**ブロックとして定義されます：
+
+#### 1. 高いSSIM（構造的類似度）
+```
+local_ssim ≥ 0.95  （非常に高い構造的類似度）
+```
+
+#### 2. 処理による劣化（Delta基準、単因子トリガー）
+以下の**いずれか1つでも該当**すればLFV：
+
+| メトリクス | 条件 | 閾値 | 根拠 |
+|-----------|------|------|------|
+| Artifact（ブロックノイズ） | `delta > 3.94` | 3.94 | 99th %ile（23.9M blocks） |
+| Noise（ノイズ） | `delta > 0.0008` | 0.0008 | 99th %ile |
+| Artifact Ringing（リンギング） | `delta > 1.97` | 1.97 | artifact閾値の50% |
+| Texture（テクスチャ） | `delta > 4.51` | 4.51 | 99th %ile |
+| Sharpness（シャープネス） | `delta < -886.7` | 886.7 | mean-3σ（劣化=負の値） |
+| Edges（エッジ） | `delta < -5.02` | 5.02 | mean-3σ（劣化=負の値） |
+
+**Delta（Δ）** = 処理後の値 - 元画像の値（処理による変化量）
+
+### LFV検出の哲学
+
+1. **Delta基準のみ**（絶対値基準は使用しない）
+   - ❌ 元画像の品質（絶対値）を評価しない
+   - ✅ 処理による変化（Delta）のみを評価
+
+2. **統計的根拠**
+   - 23,958,491ブロックの大規模分析
+   - 99thパーセンタイル法（上位1%を異常検出）
+   - 恣意的な閾値設定なし
+
+3. **単因子トリガー型**
+   - 1つでもメトリクスが閾値を超えればLFV
+   - OR条件（厳格な検出）
+
+詳細は `LFV_THRESHOLD_RATIONALE.md` を参照してください。
+
+---
+
+## 概要
+
+このドキュメントは、LFV（Local Failure Verification）分析システムが必要とする入力データの仕様を定義します。
+別のアプリケーション（画像品質分析ツール）がこの仕様に従ってデータを出力することで、LFV分析が可能になります。
+
+## ディレクトリ構造
+
+```
+root_dir/
+└── detailed_YYYYMMDD_HHMMSS/          # 分析結果のルートディレクトリ
+    ├── images_base/                    # 元画像ディレクトリ（オプション）
+    │   └── *.png, *.jpg, etc.
+    └── model_id/                       # モデルIDごとのディレクトリ
+        └── image_id/                   # 画像IDごとのディレクトリ
+            ├── analysis_results.json   # グローバルメトリクス（必須）
+            ├── p6_local_quality_data.csv  # ローカルSSIMデータ（必須）
+            ├── original_image.png      # 元画像（オプション、ブロック分析用）
+            └── processed_image.png     # 処理済み画像（オプション、ブロック分析用）
+```
+
+## 必須ファイル
+
+### 1. `analysis_results.json` - グローバルメトリクス
+
+画像全体の品質比較メトリクスを含むJSONファイル。
+
+#### 必須フィールド
+
+```json
+{
+  "original_path": "path/to/original_image.png",
+  "image2_path": "path/to/processed_image.png",
+  "timestamp": "2025-11-19T12:00:00",
+
+  "ssim": {
+    "img2_vs_original": 0.95
+  },
+  "ms_ssim": 0.94,
+  "psnr": {
+    "img2_vs_original": 35.2
+  },
+  "mae": {
+    "img2_vs_original": 5.3,
+    "img1_diff_ratio": 0.02,
+    "img2_diff_ratio": 0.03,
+    "img1_text_mae": 2.1,
+    "img2_text_mae": 2.5,
+    "text_region_ratio": 0.1
+  },
+  "lpips": 0.05,
+  "clip_similarity": {
+    "img2_vs_original": 0.98,
+    "is_document": false
+  },
+
+  "sharpness": {
+    "img1": 1250.5,
+    "img2": 1200.3,
+    "difference_pct": -4.0
+  },
+  "contrast": {
+    "img1": 45.2,
+    "img2": 44.8,
+    "difference_pct": -0.9
+  },
+  "entropy": {
+    "img1": 7.5,
+    "img2": 7.4,
+    "preservation_ratio": 0.987
+  },
+  "noise": {
+    "img1": 0.02,
+    "img2": 0.025,
+    "noise_ratio": 1.25
+  },
+  "artifacts": {
+    "img1_block_noise": 3.5,
+    "img2_block_noise": 4.2,
+    "img1_ringing": 8.1,
+    "img2_ringing": 9.5,
+    "artifact_ratio": 1.2
+  },
+  "edges": {
+    "img1_density": 15.3,
+    "img2_density": 14.8,
+    "difference_pct": -3.3
+  },
+  "frequency_analysis": {
+    "img1": {
+      "high_freq_ratio": 0.25
+    },
+    "img2": {
+      "high_freq_ratio": 0.22
+    }
+  },
+  "texture": {
+    "img1": {
+      "texture_complexity": 12.5
+    },
+    "img2": {
+      "texture_complexity": 11.8
+    },
+    "preservation_ratio": 0.944
+  },
+  "total_score": {
+    "img1": 85.5,
+    "img2": 82.3
+  },
+
+  "color_distribution": {
+    "img1": {
+      "LAB": {
+        "L_mean": 128.5,
+        "L_std": 45.2,
+        "a_mean": 5.3,
+        "a_std": 12.1,
+        "b_mean": 8.7,
+        "b_std": 15.4
+      }
+    },
+    "img2": {
+      "LAB": {
+        "L_mean": 127.8,
+        "L_std": 44.9,
+        "a_mean": 5.1,
+        "a_std": 12.0,
+        "b_mean": 8.5,
+        "b_std": 15.2
+      }
+    },
+    "delta_e": {
+      "img2_vs_original": 2.5
+    }
+  },
+
+  "histogram_correlation": 0.98,
+  "local_quality": {
+    "mean_ssim": 0.94,
+    "min_ssim": 0.85,
+    "max_ssim": 1.0,
+    "std_ssim": 0.05
+  }
+}
+```
+
+#### フィールド説明
+
+| カテゴリ | フィールド | 型 | 必須 | 説明 |
+|---------|----------|-----|-----|------|
+| 基本情報 | original_path | string | ✅ | 元画像のパス |
+| | image2_path | string | ✅ | 処理済み画像のパス |
+| | timestamp | string | ✅ | 分析実行日時（ISO 8601形式） |
+| 構造的類似度 | ssim.img2_vs_original | float | ✅ | SSIM値（0.0～1.0） |
+| | ms_ssim | float | ❌ | Multi-Scale SSIM |
+| | psnr.img2_vs_original | float | ❌ | PSNR値（dB、無限大の場合はnull） |
+| 画素差 | mae.img2_vs_original | float | ❌ | 平均絶対誤差 |
+| 知覚的類似度 | lpips | float | ❌ | LPIPS値（低いほど類似） |
+| | clip_similarity.img2_vs_original | float | ❌ | CLIP類似度（0.0～1.0） |
+| 色差 | color_distribution.delta_e.img2_vs_original | float | ❌ | Delta E（LAB色空間での色差） |
+| シャープネス | sharpness.img1 | float | ❌ | 元画像のシャープネス |
+| | sharpness.img2 | float | ❌ | 処理済み画像のシャープネス |
+| | sharpness.difference_pct | float | ❌ | 変化率（%） |
+| コントラスト | contrast.img1 | float | ❌ | 元画像のコントラスト |
+| | contrast.img2 | float | ❌ | 処理済み画像のコントラスト |
+| | contrast.difference_pct | float | ❌ | 変化率（%） |
+| エントロピー | entropy.img1 | float | ❌ | 元画像のエントロピー |
+| | entropy.img2 | float | ❌ | 処理済み画像のエントロピー |
+| | entropy.preservation_ratio | float | ❌ | 保持率（0.0～1.0） |
+| ノイズ | noise.img1 | float | ❌ | 元画像のノイズレベル |
+| | noise.img2 | float | ❌ | 処理済み画像のノイズレベル |
+| | noise.noise_ratio | float | ❌ | ノイズ比（img2/img1） |
+| アーティファクト | artifacts.img1_block_noise | float | ❌ | 元画像のブロックノイズ |
+| | artifacts.img2_block_noise | float | ❌ | 処理済み画像のブロックノイズ |
+| | artifacts.img1_ringing | float | ❌ | 元画像のリンギング |
+| | artifacts.img2_ringing | float | ❌ | 処理済み画像のリンギング |
+| | artifacts.artifact_ratio | float | ❌ | アーティファクト比 |
+| エッジ | edges.img1_density | float | ❌ | 元画像のエッジ密度 |
+| | edges.img2_density | float | ❌ | 処理済み画像のエッジ密度 |
+| | edges.difference_pct | float | ❌ | 変化率（%） |
+| 周波数 | frequency_analysis.img1.high_freq_ratio | float | ❌ | 元画像の高周波比 |
+| | frequency_analysis.img2.high_freq_ratio | float | ❌ | 処理済み画像の高周波比 |
+| テクスチャ | texture.img1.texture_complexity | float | ❌ | 元画像のテクスチャ複雑度 |
+| | texture.img2.texture_complexity | float | ❌ | 処理済み画像のテクスチャ複雑度 |
+| | texture.preservation_ratio | float | ❌ | 保持率 |
+| 総合スコア | total_score.img1 | float | ❌ | 元画像の総合スコア |
+| | total_score.img2 | float | ❌ | 処理済み画像の総合スコア |
+| 色分布（LAB） | color_distribution.img1.LAB.* | float | ❌ | 元画像のLAB統計量 |
+| | color_distribution.img2.LAB.* | float | ❌ | 処理済み画像のLAB統計量 |
+| ヒストグラム | histogram_correlation | float | ❌ | ヒストグラム相関 |
+| ローカル品質 | local_quality.mean_ssim | float | ❌ | ローカルSSIMの平均 |
+| | local_quality.min_ssim | float | ❌ | ローカルSSIMの最小値 |
+| | local_quality.max_ssim | float | ❌ | ローカルSSIMの最大値 |
+| | local_quality.std_ssim | float | ❌ | ローカルSSIMの標準偏差 |
+
+### 2. `p6_local_quality_data.csv` - ローカルSSIMデータ
+
+ブロック単位のSSIM値と位置情報を含むCSVファイル。
+
+#### CSVフォーマット
+
+```csv
+row,col,local_ssim,pixel_y_start,pixel_x_start,pixel_y_end,pixel_x_end
+0,0,0.98,0,0,64,64
+0,1,0.96,0,64,64,128
+0,2,0.94,0,128,64,192
+1,0,0.97,64,0,128,64
+...
+```
+
+#### 必須カラム
+
+| カラム名 | 型 | 説明 |
+|---------|-----|------|
+| row | int | ブロックの行番号（0-indexed） |
+| col | int | ブロックの列番号（0-indexed） |
+| local_ssim | float | ブロックのSSIM値（0.0～1.0） |
+| pixel_y_start | int | ブロックの開始Y座標（ピクセル） |
+| pixel_x_start | int | ブロックの開始X座標（ピクセル） |
+| pixel_y_end | int | ブロックの終了Y座標（ピクセル） |
+| pixel_x_end | int | ブロックの終了X座標（ピクセル） |
+
+#### データ要件
+
+- **ブロックサイズ**: 任意（推奨: 64x64、128x128）
+- **オーバーラップ**: 任意（オーバーラップなしを推奨）
+- **カバレッジ**: 画像全体をカバーすること
+- **欠損値**: 許容しない（すべてのブロックのデータが必要）
+
+### 3. 画像ファイル（オプション）
+
+ブロック単位のメトリクス計算を行う場合に必要。
+
+#### 要件
+
+- **フォーマット**: PNG, JPEG, BMP など（OpenCV読み込み可能な形式）
+- **元画像**: `analysis_results.json`の`original_path`で指定されたパス
+- **処理済み画像**: `analysis_results.json`の`image2_path`で指定されたパス
+- **サイズ**: 元画像と処理済み画像は同じサイズであること
+- **配置**: 自動検出される（`images_base/`または画像IDディレクトリ内）
+
+## CLI実行ワークフロー
+
+LFV分析を実行するための完全なワークフローです。
+
+### ステップ1: データベースへのインポート
+
+**ファイル名**: `import_ground_truth_data.py`
+
+**目的**: 別アプリが生成したCSV/JSONデータをSQLiteデータベースに変換
+
+**実行コマンド**:
+```bash
+python import_ground_truth_data.py \
+  --root_dir /path/to/detailed_YYYYMMDD_HHMMSS \
+  --db_path ground_truth_analysis.db \
+  --original_images_dir /path/to/images_base \
+  --processed_images_dir /path/to/processed_images
+```
+
+**パラメータ**:
+| パラメータ | 必須 | デフォルト | 説明 |
+|----------|-----|-----------|------|
+| `--root_dir` | ✅ | - | `detailed_*`ディレクトリのパス |
+| `--db_path` | ❌ | `ground_truth_analysis.db` | 出力データベースのパス |
+| `--original_images_dir` | ❌ | 自動検出 | 元画像ディレクトリ（`images_base/`を探す） |
+| `--processed_images_dir` | ❌ | 自動検出 | 処理済み画像ディレクトリ（root_dirを使用） |
+
+**実行例**:
+```bash
+# 最小限の実行（自動検出を使用）
+python import_ground_truth_data.py --root_dir ./detailed_20251119_120000
+
+# 完全指定
+python import_ground_truth_data.py \
+  --root_dir ./detailed_20251119_120000 \
+  --db_path my_analysis.db \
+  --original_images_dir ./detailed_20251119_120000/images_base \
+  --processed_images_dir ./detailed_20251119_120000
+```
+
+**出力**: `ground_truth_analysis.db`（SQLiteデータベース）
+
+---
+
+### ステップ2: LFV検出の実行
+
+**ファイル名**: `extract_lfv_blocks_db.py`
+
+**目的**: データベースから高SSIM・高劣化のLFVブロックを検出
+
+**実行コマンド**:
+```bash
+python extract_lfv_blocks_db.py \
+  --db_path ground_truth_analysis.db \
+  --output_dir ./lfv_results \
+  --ssim_threshold 0.95 \
+  --artifact_threshold 3.94 \
+  --noise_threshold 0.0008 \
+  --texture_threshold 4.51 \
+  --sharpness_threshold 886.7 \
+  --edges_threshold 5.02
+```
+
+**パラメータ**:
+| パラメータ | 必須 | デフォルト | 説明 |
+|----------|-----|-----------|------|
+| `--db_path` | ❌ | `ground_truth_analysis.db` | インポート済みデータベースのパス |
+| `--output_dir` | ❌ | `.` | 出力CSVファイルの保存ディレクトリ |
+| `--ssim_threshold` | ❌ | `0.95` | SSIM閾値（これ以上で逆説） |
+| `--artifact_threshold` | ❌ | `3.94` | Delta artifact閾値（99th %ile） |
+| `--noise_threshold` | ❌ | `0.0008` | Delta noise閾値（99th %ile） |
+| `--texture_threshold` | ❌ | `4.51` | Delta texture閾値（99th %ile） |
+| `--sharpness_threshold` | ❌ | `886.7` | Delta sharpness閾値（mean-3σ） |
+| `--edges_threshold` | ❌ | `5.02` | Delta edges閾値（mean-3σ） |
+
+**実行例**:
+```bash
+# デフォルト閾値で実行（推奨）
+python extract_lfv_blocks_db.py
+
+# カスタム閾値で実行
+python extract_lfv_blocks_db.py \
+  --ssim_threshold 0.98 \
+  --artifact_threshold 5.0
+
+# カスタム出力ディレクトリ
+python extract_lfv_blocks_db.py \
+  --output_dir ./results_20251119
+```
+
+**出力ファイル**:
+- `lfv_blocks_extracted_YYYYMMDD_HHMMSS.csv` - 検出されたLFVブロック一覧
+- `lfv_summary_YYYYMMDD_HHMMSS.csv` - 画像ごとの統計サマリー
+- `perfect_ssim_blocks_YYYYMMDD_HHMMSS.csv` - SSIM=1.0のブロック（参考）
+
+---
+
+### ステップ3: 出力結果の詳細
+
+#### 3-1. `lfv_blocks_extracted_YYYYMMDD_HHMMSS.csv`
+
+**内容**: LFV条件を満たすブロックの完全なリスト
+
+**主要カラム**:
+```csv
+model_id,image_id,row,col,local_ssim,
+pixel_y_start,pixel_x_start,pixel_y_end,pixel_x_end,
+delta_artifact_block,delta_noise,delta_artifact_ringing,
+delta_texture,delta_sharpness,delta_edges,
+artifact_block_original_block,artifact_block_processed_block,
+noise_original_block,noise_processed_block,
+is_lfv,trigger_factors
+```
+
+**重要カラムの説明**:
+| カラム | 説明 | 例 |
+|--------|------|-----|
+| `local_ssim` | ブロックのSSIM値 | 0.98 |
+| `delta_artifact_block` | アーティファクト変化量 | 5.2（増加=劣化） |
+| `delta_sharpness` | シャープネス変化量 | -900.5（減少=劣化） |
+| `is_lfv` | LFV判定 | True/False |
+| `trigger_factors` | トリガー因子 | "artifact_block;noise" |
+
+**is_lfv判定ロジック**:
+```
+is_lfv = True ⇔ (local_ssim ≥ 0.95) AND (いずれか1つ該当)
+  ✓ delta_artifact_block > 3.94
+  ✓ delta_noise > 0.0008
+  ✓ delta_artifact_ringing > 1.97
+  ✓ delta_texture > 4.51
+  ✓ delta_sharpness < -886.7
+  ✓ delta_edges < -5.02
+```
+
+---
+
+#### 3-2. `lfv_summary_YYYYMMDD_HHMMSS.csv`
+
+**内容**: 画像ごとのLFV統計サマリー
+
+**カラム**:
+```csv
+model_id,image_id,total_blocks,lfv_blocks,lfv_ratio,
+avg_ssim_all,avg_ssim_lfv,avg_ssim_non_lfv,
+most_common_trigger
+```
+
+**カラム説明**:
+| カラム | 説明 |
+|--------|------|
+| `total_blocks` | SSIM≥0.95の総ブロック数 |
+| `lfv_blocks` | LFV検出ブロック数 |
+| `lfv_ratio` | LFV検出率（0.0～1.0） |
+| `avg_ssim_lfv` | LFVブロックの平均SSIM |
+| `most_common_trigger` | 最頻トリガー因子 |
+
+**解釈ガイド**:
+- `lfv_ratio > 0.2` → 処理に問題がある可能性
+- `avg_ssim_lfv > 0.98` → 強い逆説（SSIMほぼ完璧なのに劣化）
+
+---
+
+#### 3-3. `perfect_ssim_blocks_YYYYMMDD_HHMMSS.csv`
+
+**内容**: SSIM=1.0（完全一致）ブロックの分析
+
+**用途**:
+- SSIM=1.0でもLFV検出されるケースの確認
+- 最強の逆説の検証
+
+---
+
+### 結果の確認方法
+
+```bash
+# LFVブロック数を確認
+grep ",True," lfv_blocks_extracted_*.csv | wc -l
+
+# 画像ごとのLFV率を確認
+cat lfv_summary_*.csv | column -t -s,
+
+# 主なトリガー因子を集計
+cut -d, -f20 lfv_blocks_extracted_*.csv | grep -v "^$" | tr ';' '\n' | sort | uniq -c | sort -rn
+```
+
+---
+
+### 完全な実行フロー（例）
+
+```bash
+# ステップ1: データインポート
+python import_ground_truth_data.py \
+  --root_dir ./detailed_20251119_120000 \
+  --db_path ground_truth_analysis.db
+
+# 確認: データベースが作成されたか確認
+ls -lh ground_truth_analysis.db
+
+# ステップ2: LFV検出
+python extract_lfv_blocks_db.py \
+  --db_path ground_truth_analysis.db \
+  --output_dir ./lfv_results_20251119
+
+# 確認: 結果CSVファイルを確認
+ls -lh ./lfv_results_20251119/
+```
+
+---
+
+## データインポート処理（詳細）
+
+### 実行コマンド
+
+```bash
+python import_ground_truth_data.py \
+  --root_dir /path/to/detailed_YYYYMMDD_HHMMSS \
+  --db_path ground_truth_analysis.db \
+  --original_images_dir /path/to/images_base \
+  --processed_images_dir /path/to/processed_images
+```
+
+### 処理内容
+
+1. **グローバルメトリクスの登録**
+   - `analysis_results.json`から読み込み
+   - `global_comparison_metrics`テーブルに保存
+
+2. **ローカルメトリクスの計算・登録**
+   - `p6_local_quality_data.csv`からブロック位置を読み込み
+   - 元画像・処理済み画像から各ブロックを切り出し
+   - 以下のメトリクスを計算（元画像・処理済み画像の両方）:
+     - エントロピー（entropy）
+     - アーティファクト（artifact_block）
+     - コントラスト（contrast）
+     - シャープネス（sharpness）
+     - テクスチャ（texture）
+     - ノイズ（noise）
+     - エッジ（edges）
+     - リンギング（artifact_ringing）
+     - 低周波比（low_freq_ratio）
+     - 高周波比（high_freq_ratio）
+   - `local_comparison_metrics`テーブルに保存
+
+### データベーススキーマ
+
+#### `global_comparison_metrics`テーブル
+
+```sql
+CREATE TABLE global_comparison_metrics (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    model_id TEXT NOT NULL,
+    image_id TEXT NOT NULL,
+    original_image_path TEXT,
+    processed_image_path TEXT,
+    timestamp TEXT,
+    ssim_vs_original REAL,
+    ms_ssim_vs_original REAL,
+    psnr_vs_original REAL,
+    -- ... 全グローバルメトリクス ...
+    UNIQUE(model_id, image_id)
+);
+```
+
+#### `local_comparison_metrics`テーブル
+
+```sql
+CREATE TABLE local_comparison_metrics (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    model_id TEXT NOT NULL,
+    image_id TEXT NOT NULL,
+    row INTEGER NOT NULL,
+    col INTEGER NOT NULL,
+    local_ssim REAL NOT NULL,
+    pixel_y_start INTEGER,
+    pixel_x_start INTEGER,
+    pixel_y_end INTEGER,
+    pixel_x_end INTEGER,
+    entropy_original_block REAL,
+    entropy_processed_block REAL,
+    artifact_block_original_block REAL,
+    artifact_block_processed_block REAL,
+    contrast_original_block REAL,
+    contrast_processed_block REAL,
+    sharpness_original_block REAL,
+    sharpness_processed_block REAL,
+    texture_original_block REAL,
+    texture_processed_block REAL,
+    noise_original_block REAL,
+    noise_processed_block REAL,
+    edges_original_block REAL,
+    edges_processed_block REAL,
+    artifact_ringing_original_block REAL,
+    artifact_ringing_processed_block REAL,
+    low_freq_ratio_original_block REAL,
+    low_freq_ratio_processed_block REAL,
+    high_freq_ratio_original_block REAL,
+    high_freq_ratio_processed_block REAL,
+    FOREIGN KEY (model_id, image_id)
+        REFERENCES global_comparison_metrics(model_id, image_id)
+);
+```
+
+## LFV検出の前提条件
+
+LFV分析を実行するには、以下のデータが必須です：
+
+### 最小限の要件（CSV出力のみ）
+
+- `local_ssim` ≥ 0.95（高いSSIM）
+- ブロック単位のメトリクス（`*_original_block`, `*_processed_block`）
+  - これらは`import_ground_truth_data.py`が自動計算するため、画像ファイルが必要
+
+### 推奨される要件（完全分析）
+
+- すべてのグローバルメトリクス
+- すべてのローカルメトリクス
+- 元画像・処理済み画像ファイル
+
+## 別アプリケーションの実装ガイドライン
+
+### 出力すべきデータ
+
+1. **`analysis_results.json`の生成**
+   - 画像全体の品質メトリクスを計算
+   - JSON形式で保存（上記フォーマットに従う）
+
+2. **`p6_local_quality_data.csv`の生成**
+   - 画像をブロック分割（64x64または128x128推奨）
+   - 各ブロックのSSIMを計算
+   - CSV形式で保存（上記フォーマットに従う）
+
+3. **画像ファイルの配置**
+   - 元画像: `images_base/`ディレクトリ
+   - 処理済み画像: 画像IDディレクトリまたは指定ディレクトリ
+   - パスを`analysis_results.json`に記録
+
+### 品質チェックリスト
+
+- [ ] ディレクトリ名が`detailed_*`で始まる
+- [ ] `analysis_results.json`が存在し、有効なJSON形式
+- [ ] `original_path`と`image2_path`が正しく設定されている
+- [ ] `ssim.img2_vs_original`が存在する
+- [ ] `p6_local_quality_data.csv`が存在し、有効なCSV形式
+- [ ] 必須カラム（row, col, local_ssim, pixel_*）が存在する
+- [ ] 画像ファイルが読み込み可能
+- [ ] 元画像と処理済み画像のサイズが一致
+
+## トラブルシューティング
+
+### エラー: "JSON or CSV file not found"
+- `analysis_results.json`または`p6_local_quality_data.csv`が存在しない
+- ディレクトリ構造を確認
+
+### エラー: "Could not find original/processed image"
+- 画像パスが正しくない
+- `--original_images_dir`、`--processed_images_dir`を明示的に指定
+
+### エラー: "SQLite error during insertion"
+- データ型が不正（文字列が数値フィールドに入っているなど）
+- NULL値が必須フィールドに入っている
+- JSONの構造を確認
+
+## 参考情報
+
+- データベース作成: `import_ground_truth_data.py`
+- LFV検出: `extract_lfv_blocks_db.py`
+- 閾値の根拠: `LFV_THRESHOLD_RATIONALE.md`
+- 分析ガイド: `GROUND_TRUTH_ANALYSIS_GUIDE.md`
+
+## バージョン情報
+
+- 作成日: 2025-11-19
+- バージョン: 1.0
+- LFV分析システム対応バージョン: 1.0（SSIM ≥ 0.95、データドリブン閾値）
