@@ -1,0 +1,345 @@
+"""
+LFV（局所破綻）ブロック抽出スクリプト（SQLiteベース）
+
+SQLiteデータベースから直接LFVブロックを抽出します。
+中間CSVファイル（spatial_distribution_detailed.csv）は不要です。
+
+LFVの定義:
+- SSIM ≥ threshold（構造的類似度は高い）
+- かつ、以下のいずれかの劣化が検出される（多因子的検出）
+"""
+
+import sqlite3
+import pandas as pd
+import argparse
+import os
+
+def extract_lfv_blocks_from_db(db_path, output_dir,
+                                ssim_threshold=0.9,
+                                artifact_threshold=5.0,
+                                noise_threshold=0.05,
+                                texture_threshold=3.0,
+                                sharpness_threshold=100.0,
+                                edges_threshold=5.0,
+                                absolute_artifact_threshold=15.0,
+                                absolute_noise_threshold=0.15,
+                                absolute_ringing_threshold=8.0):
+    """
+    SQLiteデータベースから直接LFVブロックを抽出（メモリ効率的）
+
+    Parameters:
+    -----------
+    db_path : str
+        ground_truth_analysis.db のパス
+    output_dir : str
+        出力ディレクトリ
+    その他のパラメータ: LFV検出の閾値
+    """
+    print(f"Connecting to database at {db_path}...")
+
+    try:
+        conn = sqlite3.connect(db_path)
+
+        # Check if table exists
+        cursor = conn.cursor()
+        cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='local_comparison_metrics';")
+        if cursor.fetchone() is None:
+            print("Error: 'local_comparison_metrics' table not found in the database.")
+            return
+
+        print(f"\n{'='*70}")
+        print(f"LFV Detection Parameters (SQLite-based, Memory Efficient)")
+        print(f"{'='*70}")
+        print(f"SSIM Threshold: ≥ {ssim_threshold}")
+        print(f"\nDelta Thresholds:")
+        print(f"  Artifact: > {artifact_threshold}")
+        print(f"  Noise: > {noise_threshold}")
+        print(f"  Ringing: > {artifact_threshold * 0.5}")
+        print(f"  Texture: > {texture_threshold}")
+        print(f"  Sharpness: < -{sharpness_threshold}")
+        print(f"  Edges: < -{edges_threshold}")
+        print(f"\nAbsolute Thresholds:")
+        print(f"  Artifact: > {absolute_artifact_threshold}")
+        print(f"  Noise: > {absolute_noise_threshold}")
+        print(f"  Ringing: > {absolute_ringing_threshold}")
+        print(f"{'='*70}\n")
+
+        # Step 1: Count total blocks and high SSIM blocks
+        cursor.execute("SELECT COUNT(*) FROM local_comparison_metrics")
+        total_blocks = cursor.fetchone()[0]
+        print(f"Total blocks in database: {total_blocks:,}")
+
+        cursor.execute(f"SELECT COUNT(*) FROM local_comparison_metrics WHERE local_ssim >= {ssim_threshold}")
+        high_ssim_blocks = cursor.fetchone()[0]
+        print(f"Blocks with SSIM ≥ {ssim_threshold}: {high_ssim_blocks:,}")
+
+        # Step 2: Build LFV detection query
+        # Calculate deltas and classify as boundary/center on-the-fly
+        lfv_query = f"""
+        WITH image_bounds AS (
+            SELECT
+                model_id,
+                image_id,
+                MAX(row) as max_row,
+                MAX(col) as max_col
+            FROM local_comparison_metrics
+            GROUP BY model_id, image_id
+        ),
+        blocks_with_deltas AS (
+            SELECT
+                lcm.model_id,
+                lcm.image_id,
+                lcm.row,
+                lcm.col,
+                lcm.local_ssim,
+                lcm.pixel_y_start,
+                lcm.pixel_x_start,
+                lcm.pixel_y_end,
+                lcm.pixel_x_end,
+                -- Calculate deltas
+                (lcm.entropy_processed_block - lcm.entropy_original_block) as delta_entropy,
+                (lcm.artifact_block_processed_block - lcm.artifact_block_original_block) as delta_artifact_block,
+                (lcm.contrast_processed_block - lcm.contrast_original_block) as delta_contrast,
+                (lcm.sharpness_processed_block - lcm.sharpness_original_block) as delta_sharpness,
+                (lcm.texture_processed_block - lcm.texture_original_block) as delta_texture,
+                (lcm.noise_processed_block - lcm.noise_original_block) as delta_noise,
+                (lcm.edges_processed_block - lcm.edges_original_block) as delta_edges,
+                (lcm.artifact_ringing_processed_block - lcm.artifact_ringing_original_block) as delta_artifact_ringing,
+                (lcm.low_freq_ratio_processed_block - lcm.low_freq_ratio_original_block) as delta_low_freq_ratio,
+                (lcm.high_freq_ratio_processed_block - lcm.high_freq_ratio_original_block) as delta_high_freq_ratio,
+                -- Keep original values
+                lcm.entropy_original_block,
+                lcm.artifact_block_original_block,
+                lcm.contrast_original_block,
+                lcm.sharpness_original_block,
+                lcm.texture_original_block,
+                lcm.noise_original_block,
+                lcm.edges_original_block,
+                lcm.artifact_ringing_original_block,
+                lcm.low_freq_ratio_original_block,
+                lcm.high_freq_ratio_original_block,
+                -- Block type classification
+                CASE
+                    WHEN lcm.row = 0 OR lcm.row = ib.max_row OR lcm.col = 0 OR lcm.col = ib.max_col
+                    THEN 'boundary'
+                    ELSE 'center'
+                END as block_type
+            FROM local_comparison_metrics lcm
+            INNER JOIN image_bounds ib ON lcm.model_id = ib.model_id AND lcm.image_id = ib.image_id
+            WHERE lcm.local_ssim >= {ssim_threshold}
+        )
+        SELECT *
+        FROM blocks_with_deltas
+        WHERE
+            -- Degradation conditions (multi-factor OR)
+            (delta_artifact_block > {artifact_threshold})
+            OR (delta_noise > {noise_threshold})
+            OR (delta_artifact_ringing > {artifact_threshold * 0.5})
+            OR (delta_texture > {texture_threshold})
+            OR (delta_sharpness < -{sharpness_threshold})
+            OR (delta_edges < -{edges_threshold})
+            OR (artifact_block_original_block > {absolute_artifact_threshold})
+            OR (noise_original_block > {absolute_noise_threshold})
+            OR (artifact_ringing_original_block > {absolute_ringing_threshold})
+        """
+
+        print("Extracting LFV blocks from database...")
+        print("(This may take a few minutes for large datasets)\n")
+
+        # Execute query in chunks for memory efficiency
+        chunk_size = 100000
+        lfv_blocks_list = []
+
+        for chunk in pd.read_sql_query(lfv_query, conn, chunksize=chunk_size):
+            lfv_blocks_list.append(chunk)
+            print(f"Processed {sum(len(c) for c in lfv_blocks_list):,} LFV blocks...")
+
+        if not lfv_blocks_list:
+            print("No LFV blocks found.")
+            conn.close()
+            return
+
+        lfv_blocks = pd.concat(lfv_blocks_list, ignore_index=True)
+
+        print(f"\n{'='*60}")
+        print(f"LFV Detection Results:")
+        print(f"{'='*60}")
+        print(f"Total Blocks:     {total_blocks:,}")
+        print(f"LFV Blocks:       {len(lfv_blocks):,} ({len(lfv_blocks)/total_blocks*100:.2f}%)")
+        print(f"Non-LFV Blocks:   {total_blocks - len(lfv_blocks):,} ({(total_blocks - len(lfv_blocks))/total_blocks*100:.2f}%)")
+
+        # Spatial distribution analysis
+        boundary_lfv_rate = 0
+        center_lfv_rate = 0
+        bias_ratio = 0
+
+        if 'block_type' in lfv_blocks.columns:
+            boundary_lfv = (lfv_blocks['block_type'] == 'boundary').sum()
+            center_lfv = (lfv_blocks['block_type'] == 'center').sum()
+
+            print(f"\nSpatial Distribution of LFV:")
+            print(f"  Boundary LFV:   {boundary_lfv:,} ({boundary_lfv/len(lfv_blocks)*100:.2f}%)")
+            print(f"  Center LFV:     {center_lfv:,} ({center_lfv/len(lfv_blocks)*100:.2f}%)")
+
+            # Calculate LFV rates by region
+            cursor.execute("""
+                WITH image_bounds AS (
+                    SELECT model_id, image_id, MAX(row) as max_row, MAX(col) as max_col
+                    FROM local_comparison_metrics
+                    GROUP BY model_id, image_id
+                )
+                SELECT
+                    SUM(CASE WHEN lcm.row = 0 OR lcm.row = ib.max_row OR lcm.col = 0 OR lcm.col = ib.max_col THEN 1 ELSE 0 END) as boundary_total,
+                    SUM(CASE WHEN NOT (lcm.row = 0 OR lcm.row = ib.max_row OR lcm.col = 0 OR lcm.col = ib.max_col) THEN 1 ELSE 0 END) as center_total
+                FROM local_comparison_metrics lcm
+                INNER JOIN image_bounds ib ON lcm.model_id = ib.model_id AND lcm.image_id = ib.image_id
+            """)
+            boundary_total, center_total = cursor.fetchone()
+
+            boundary_lfv_rate = boundary_lfv / boundary_total if boundary_total > 0 else 0
+            center_lfv_rate = center_lfv / center_total if center_total > 0 else 0
+
+            print(f"\nLFV Rate by Region:")
+            print(f"  Boundary LFV Rate: {boundary_lfv_rate*100:.2f}% ({boundary_lfv:,}/{boundary_total:,})")
+            print(f"  Center LFV Rate:   {center_lfv_rate*100:.2f}% ({center_lfv:,}/{center_total:,})")
+
+            if center_lfv_rate > 0:
+                bias_ratio = boundary_lfv_rate / center_lfv_rate
+                print(f"  Boundary Bias Ratio: {bias_ratio:.2f}x")
+                if bias_ratio > 1.5:
+                    print(f"  → Strong boundary bias detected! (境界部に{bias_ratio:.1f}倍集中)")
+
+        # Model/Image statistics
+        if 'model_id' in lfv_blocks.columns and 'image_id' in lfv_blocks.columns:
+            print(f"\nLFV Statistics by Model/Image:")
+            lfv_summary_by_image = lfv_blocks.groupby(['model_id', 'image_id']).size().reset_index(name='lfv_count')
+
+            # Get total blocks per image
+            total_blocks_query = """
+                SELECT model_id, image_id, COUNT(*) as total_blocks
+                FROM local_comparison_metrics
+                GROUP BY model_id, image_id
+            """
+            total_blocks_df = pd.read_sql_query(total_blocks_query, conn)
+
+            summary = lfv_summary_by_image.merge(total_blocks_df, on=['model_id', 'image_id'])
+            summary['lfv_rate'] = summary['lfv_count'] / summary['total_blocks'] * 100
+
+            print(summary.to_string(index=False))
+
+        # Save output files
+        os.makedirs(output_dir, exist_ok=True)
+
+        # 1. LFV blocks detail
+        lfv_output_path = os.path.join(output_dir, 'lfv_blocks.csv')
+        lfv_blocks.to_csv(lfv_output_path, index=False)
+        print(f"\n✓ LFV blocks saved to: {lfv_output_path}")
+        print(f"  Size: {len(lfv_blocks):,} rows")
+
+        # 2. Summary statistics
+        summary_output_path = os.path.join(output_dir, 'lfv_summary.csv')
+        summary_data = {
+            'metric': [
+                'total_blocks',
+                'lfv_blocks',
+                'lfv_rate_percent',
+                'boundary_lfv',
+                'center_lfv',
+                'boundary_lfv_rate_percent',
+                'center_lfv_rate_percent',
+                'boundary_bias_ratio',
+                'ssim_threshold_geq',
+                'delta_artifact_threshold',
+                'delta_noise_threshold',
+                'delta_texture_threshold',
+                'delta_sharpness_threshold',
+                'delta_edges_threshold',
+                'absolute_artifact_threshold',
+                'absolute_noise_threshold',
+                'absolute_ringing_threshold'
+            ],
+            'value': [
+                total_blocks,
+                len(lfv_blocks),
+                len(lfv_blocks)/total_blocks*100,
+                (lfv_blocks['block_type'] == 'boundary').sum() if 'block_type' in lfv_blocks.columns else 0,
+                (lfv_blocks['block_type'] == 'center').sum() if 'block_type' in lfv_blocks.columns else 0,
+                boundary_lfv_rate*100,
+                center_lfv_rate*100,
+                bias_ratio,
+                ssim_threshold,
+                artifact_threshold,
+                noise_threshold,
+                texture_threshold,
+                sharpness_threshold,
+                edges_threshold,
+                absolute_artifact_threshold,
+                absolute_noise_threshold,
+                absolute_ringing_threshold
+            ]
+        }
+
+        pd.DataFrame(summary_data).to_csv(summary_output_path, index=False)
+        print(f"✓ LFV summary saved to: {summary_output_path}")
+
+        print(f"\n{'='*60}")
+        print("LFV extraction complete!")
+        print("No intermediate CSV files were used (memory efficient).")
+        print(f"{'='*60}")
+
+    except sqlite3.Error as e:
+        print(f"SQLite error: {e}")
+    except Exception as e:
+        print(f"An unexpected error occurred: {e}")
+        import traceback
+        traceback.print_exc()
+    finally:
+        if conn:
+            conn.close()
+            print("Database connection closed.")
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="Extract LFV blocks directly from SQLite database (memory efficient, no CSV intermediate)."
+    )
+    parser.add_argument('--db_path', default='ground_truth_analysis.db',
+                       help='Path to the SQLite database file.')
+    parser.add_argument('--output_dir', default='.',
+                       help='Directory to save the output files.')
+    parser.add_argument('--ssim_threshold', type=float, default=0.9,
+                       help='SSIM threshold (default: 0.9)')
+    parser.add_argument('--artifact_threshold', type=float, default=5.0,
+                       help='Delta artifact threshold (default: 5.0)')
+    parser.add_argument('--noise_threshold', type=float, default=0.05,
+                       help='Delta noise threshold (default: 0.05)')
+    parser.add_argument('--texture_threshold', type=float, default=3.0,
+                       help='Delta texture threshold (default: 3.0)')
+    parser.add_argument('--sharpness_threshold', type=float, default=100.0,
+                       help='Delta sharpness threshold (default: 100.0)')
+    parser.add_argument('--edges_threshold', type=float, default=5.0,
+                       help='Delta edges threshold (default: 5.0)')
+    parser.add_argument('--absolute_artifact_threshold', type=float, default=15.0,
+                       help='Absolute artifact threshold (default: 15.0)')
+    parser.add_argument('--absolute_noise_threshold', type=float, default=0.15,
+                       help='Absolute noise threshold (default: 0.15)')
+    parser.add_argument('--absolute_ringing_threshold', type=float, default=8.0,
+                       help='Absolute ringing threshold (default: 8.0)')
+
+    args = parser.parse_args()
+
+    extract_lfv_blocks_from_db(
+        args.db_path,
+        args.output_dir,
+        args.ssim_threshold,
+        args.artifact_threshold,
+        args.noise_threshold,
+        args.texture_threshold,
+        args.sharpness_threshold,
+        args.edges_threshold,
+        args.absolute_artifact_threshold,
+        args.absolute_noise_threshold,
+        args.absolute_ringing_threshold
+    )
+
+if __name__ == "__main__":
+    main()

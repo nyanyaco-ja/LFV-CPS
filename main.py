@@ -247,59 +247,85 @@ class AnalysisModel:
         output_dir = self.current_ground_truth_output_dir
         self.log_message(f"Using ground truth analysis output directory: {output_dir}\n")
 
-        # Step 1: Calculate difference metrics
-        input_csv = os.path.join(output_dir, 'local_metrics_comparison.csv')
-        diff_csv = os.path.join(output_dir, 'local_difference_metrics.csv')
+        # Determine database path from output directory
+        db_path = os.path.join(output_dir, 'ground_truth_analysis.db')
+        if not os.path.exists(db_path):
+            self.log_message(f"Error: Database not found at {db_path}\n")
+            return 1, []
 
-        self.log_message(f"Step 1: Calculating difference metrics from {input_csv}...\n")
-        cmd_diff = [sys.executable, 'calculate_difference_metrics.py',
-                    '--input_csv_path', input_csv,
-                    '--output_csv_path', diff_csv]
-        returncode_diff, output_diff = self._run_command_internal(cmd_diff)
+        # NEW: SQLite-based approach - optionally export detailed CSV
+        # Calculates difference metrics and spatial distribution directly from database
+        export_detailed = getattr(self, 'export_detailed_csv_flag', False)
 
-        if returncode_diff != 0:
-            self.log_message("Error: Failed to calculate difference metrics.\n")
-            return returncode_diff, output_diff
+        if export_detailed:
+            self.log_message(f"Analyzing spatial distribution (with detailed CSV export ~20GB)...\n")
+            cmd = [sys.executable, 'analyze_spatial_distribution_db.py',
+                   '--db_path', db_path,
+                   '--output_dir', output_dir,
+                   '--export_detailed_csv']
+        else:
+            self.log_message(f"Analyzing spatial distribution (aggregated only, memory-efficient)...\n")
+            cmd = [sys.executable, 'analyze_spatial_distribution_db.py',
+                   '--db_path', db_path,
+                   '--output_dir', output_dir]
 
-        # Step 2: Analyze spatial distribution using the difference metrics
-        self.log_message(f"Step 2: Analyzing spatial distribution using {diff_csv}...\n")
-        cmd_spatial = [sys.executable, 'analyze_spatial_distribution.py',
-                       '--input_csv_path', diff_csv,
-                       '--output_dir', output_dir]
-        return self._run_command_internal(cmd_spatial)
+        return self._run_command_internal(cmd)
 
     def run_extract_lfv_model(self):
-        """LFVブロック抽出を実行"""
+        """LFVブロック抽出を実行（SQLiteベース優先）"""
         if not self.current_ground_truth_output_dir:
             self.log_message("Error: Ground truth analysis directory not set.\n")
             return 1, []
 
         output_dir = self.current_ground_truth_output_dir
+        db_path = os.path.join(output_dir, 'ground_truth_analysis.db')
         input_csv = os.path.join(output_dir, 'spatial_distribution_detailed.csv')
 
-        # spatial_distribution_detailed.csv が存在するか確認
-        if not os.path.exists(input_csv):
-            self.log_message(f"Error: {input_csv} not found.\n")
+        # Determine which method to use
+        if os.path.exists(db_path):
+            # Use SQLite-based approach (recommended)
+            self.log_message(f"Using ground truth analysis output directory: {output_dir}\n")
+            self.log_message(f"Extracting LFV blocks directly from database (memory-efficient)...\n")
+
+            cmd = [
+                sys.executable, 'extract_lfv_blocks_db.py',
+                '--db_path', db_path,
+                '--output_dir', output_dir,
+                '--ssim_threshold', str(self.lfv_ssim_threshold),
+                '--artifact_threshold', str(self.lfv_artifact_threshold),
+                '--noise_threshold', str(self.lfv_noise_threshold),
+                '--texture_threshold', str(self.lfv_texture_threshold),
+                '--sharpness_threshold', str(self.lfv_sharpness_threshold),
+                '--edges_threshold', str(self.lfv_edges_threshold),
+                '--absolute_artifact_threshold', str(self.lfv_absolute_artifact_threshold),
+                '--absolute_noise_threshold', str(self.lfv_absolute_noise_threshold),
+                '--absolute_ringing_threshold', str(self.lfv_absolute_ringing_threshold)
+            ]
+        elif os.path.exists(input_csv):
+            # Fallback to CSV-based approach
+            self.log_message(f"Using ground truth analysis output directory: {output_dir}\n")
+            self.log_message(f"Extracting LFV blocks from CSV: {input_csv}\n")
+
+            cmd = [
+                sys.executable, 'extract_lfv_blocks.py',
+                '--input_csv_path', input_csv,
+                '--output_dir', output_dir,
+                '--ssim_threshold', str(self.lfv_ssim_threshold),
+                '--artifact_threshold', str(self.lfv_artifact_threshold),
+                '--noise_threshold', str(self.lfv_noise_threshold),
+                '--texture_threshold', str(self.lfv_texture_threshold),
+                '--sharpness_threshold', str(self.lfv_sharpness_threshold),
+                '--edges_threshold', str(self.lfv_edges_threshold),
+                '--absolute_artifact_threshold', str(self.lfv_absolute_artifact_threshold),
+                '--absolute_noise_threshold', str(self.lfv_absolute_noise_threshold),
+                '--absolute_ringing_threshold', str(self.lfv_absolute_ringing_threshold)
+            ]
+        else:
+            self.log_message(f"Error: Neither database nor CSV found.\n")
+            self.log_message(f"  Database: {db_path}\n")
+            self.log_message(f"  CSV: {input_csv}\n")
             self.log_message("Please run 'Spatial Distribution Analysis' first.\n")
             return 1, []
-
-        self.log_message(f"Using ground truth analysis output directory: {output_dir}\n")
-        self.log_message(f"Input CSV: {input_csv}\n")
-
-        cmd = [
-            sys.executable, 'extract_lfv_blocks.py',
-            '--input_csv_path', input_csv,
-            '--output_dir', output_dir,
-            '--ssim_threshold', str(self.lfv_ssim_threshold),
-            '--artifact_threshold', str(self.lfv_artifact_threshold),
-            '--noise_threshold', str(self.lfv_noise_threshold),
-            '--texture_threshold', str(self.lfv_texture_threshold),
-            '--sharpness_threshold', str(self.lfv_sharpness_threshold),
-            '--edges_threshold', str(self.lfv_edges_threshold),
-            '--absolute_artifact_threshold', str(self.lfv_absolute_artifact_threshold),
-            '--absolute_noise_threshold', str(self.lfv_absolute_noise_threshold),
-            '--absolute_ringing_threshold', str(self.lfv_absolute_ringing_threshold)
-        ]
 
         return self._run_command_internal(cmd)
 
@@ -337,37 +363,53 @@ class AnalysisModel:
         return self._run_command_internal(cmd)
 
     def run_extract_perfect_ssim_model(self):
-        """SSIM=1.0ブロック完全抽出を実行"""
+        """SSIM=1.0ブロック完全抽出を実行（SQLiteベース優先）"""
         if not self.current_ground_truth_output_dir:
             self.log_message("Error: Ground truth analysis directory not set.\n")
             return 1, []
 
         output_dir = self.current_ground_truth_output_dir
-        spatial_csv = os.path.join(output_dir, 'spatial_distribution_detailed.csv')
+        db_path = os.path.join(output_dir, 'ground_truth_analysis.db')
         lfv_csv = os.path.join(output_dir, 'lfv_blocks.csv')
+        spatial_csv = os.path.join(output_dir, 'spatial_distribution_detailed.csv')
 
-        # ファイルの存在確認
-        if not os.path.exists(spatial_csv):
-            self.log_message(f"Error: {spatial_csv} not found.\n")
-            self.log_message("Please run 'Spatial Distribution Analysis' first.\n")
-            return 1, []
-
+        # LFV blocks CSVは必須
         if not os.path.exists(lfv_csv):
             self.log_message(f"Error: {lfv_csv} not found.\n")
             self.log_message("Please run 'LFV Block Extraction' first.\n")
             return 1, []
 
-        self.log_message(f"Extracting perfect SSIM (1.0) blocks...\n")
-        self.log_message(f"Input files:\n")
-        self.log_message(f"  - {spatial_csv}\n")
-        self.log_message(f"  - {lfv_csv}\n")
+        # Determine which method to use
+        if os.path.exists(db_path):
+            # Use SQLite-based approach (recommended)
+            self.log_message(f"Extracting perfect SSIM (1.0) blocks directly from database (memory-efficient)...\n")
+            self.log_message(f"Input files:\n")
+            self.log_message(f"  - Database: {db_path}\n")
+            self.log_message(f"  - LFV blocks: {lfv_csv}\n")
 
-        cmd = [
-            sys.executable, 'extract_perfect_ssim_blocks.py',
-            '--spatial_csv', spatial_csv,
-            '--lfv_csv', lfv_csv,
-            '--output_dir', output_dir
-        ]
+            cmd = [
+                sys.executable, 'extract_perfect_ssim_blocks_db.py',
+                '--db_path', db_path,
+                '--lfv_csv', lfv_csv,
+                '--output_dir', output_dir
+            ]
+        elif os.path.exists(spatial_csv):
+            # Fallback to CSV-based approach
+            self.log_message(f"⚠️  Database not found, using CSV-based approach (legacy)...\n")
+            self.log_message(f"Input files:\n")
+            self.log_message(f"  - Spatial CSV: {spatial_csv}\n")
+            self.log_message(f"  - LFV blocks: {lfv_csv}\n")
+
+            cmd = [
+                sys.executable, 'extract_perfect_ssim_blocks.py',
+                '--spatial_csv', spatial_csv,
+                '--lfv_csv', lfv_csv,
+                '--output_dir', output_dir
+            ]
+        else:
+            self.log_message(f"Error: Neither database nor spatial CSV found.\n")
+            self.log_message("Please run 'Spatial Distribution Analysis' first.\n")
+            return 1, []
 
         return self._run_command_internal(cmd)
 
@@ -639,6 +681,7 @@ class App(tk.Tk):
         self.ground_truth_comparison_csv_path = tk.StringVar(value=os.path.join(os.getcwd(), 'ground_truth_comparison.csv'))
         self.local_metrics_comparison_csv_path = tk.StringVar(value=os.path.join(os.getcwd(), 'local_metrics_comparison.csv'))
         self.ground_truth_analysis_dir = tk.StringVar()  # For spatial distribution analysis
+        self.export_detailed_csv = tk.BooleanVar(value=False)  # Option to export spatial_distribution_detailed.csv
         # NEW: Correlation Thresholds for Visualization
         self.strong_corr_threshold = tk.DoubleVar(value=0.7)
         self.moderate_corr_lower = tk.DoubleVar(value=0.4)
@@ -805,10 +848,22 @@ class App(tk.Tk):
         self.create_comparison_csv_button = tk.Button(self.ground_truth_tab, text="比較CSVを生成", command=self.run_create_comparison_csv, width=40, height=2, bg='#C1FFDD')
         self.create_comparison_csv_button.pack(padx=5, pady=5)
 
-        self.export_local_metrics_button = tk.Button(self.ground_truth_tab, text="ローカルメトリクスCSVをエクスポート", command=self.run_export_local_metrics, width=40, height=2, bg='#C1FFDD')
+        self.export_local_metrics_button = tk.Button(self.ground_truth_tab, text="ローカルメトリクスCSVをエクスポート (オプション)", command=self.run_export_local_metrics, width=40, height=2, bg='#E8E8E8')
         self.export_local_metrics_button.pack(padx=5, pady=5)
 
-        self.spatial_distribution_analysis_button = tk.Button(self.ground_truth_tab, text="空間分布分析を実行", command=self.run_spatial_distribution_analysis, width=40, height=2, bg='#C1FFDD')
+        # Checkbox for detailed CSV export
+        self.export_detailed_csv_checkbox = tk.Checkbutton(
+            self.ground_truth_tab,
+            text="詳細CSVファイルを生成 (spatial_distribution_detailed.csv ~20GB)\n※チェックなし: 集計結果のみ（推奨・高速・省ディスク）\n※チェックあり: 全ブロック詳細データも生成（デバッグ用）",
+            variable=self.export_detailed_csv,
+            justify=tk.LEFT,
+            bg='#FFFFCC',
+            padx=10,
+            pady=5
+        )
+        self.export_detailed_csv_checkbox.pack(padx=5, pady=5)
+
+        self.spatial_distribution_analysis_button = tk.Button(self.ground_truth_tab, text="空間分布分析を実行 (SQLite直接・高速)", command=self.run_spatial_distribution_analysis, width=40, height=2, bg='#C1FFDD')
         self.spatial_distribution_analysis_button.pack(padx=5, pady=5)
 
         self.extract_lfv_button = tk.Button(self.ground_truth_tab, text="LFV（局所破綻）ブロック抽出", command=self.run_extract_lfv, width=40, height=2, bg='#FFD4D4')
@@ -1083,7 +1138,8 @@ class App(tk.Tk):
 
         # モデルにパラメータを設定
         self.model.set_parameters({
-            'current_ground_truth_output_dir': analysis_dir
+            'current_ground_truth_output_dir': analysis_dir,
+            'export_detailed_csv_flag': self.export_detailed_csv.get()
         })
 
         self.run_command_in_thread(self.model.run_spatial_distribution_analysis_model)
