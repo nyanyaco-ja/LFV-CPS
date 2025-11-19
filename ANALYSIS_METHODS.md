@@ -3,6 +3,12 @@
 ## 概要
 このドキュメントでは、LFV-CPS（Loss Function Verification - Compression Parameter Study）プロジェクトで使用される画質評価メトリクスの計算方法と、空間分布分析のワークフローについて説明します。
 
+## 関連ドキュメント
+
+- **`LFV_INPUT_DATA_SPECIFICATION.md`**: 外部アプリ向けLFV入力データ仕様（DOI公開用、完全版）
+- **`LFV_THRESHOLD_RATIONALE.md`**: 閾値の統計的根拠の詳細
+- **`GROUND_TRUTH_ANALYSIS_GUIDE.md`**: グラウンドトゥルース分析の実行ガイド
+
 ## 目次
 1. [メトリクス計算関数](#メトリクス計算関数)
 2. [空間分布分析ワークフロー](#空間分布分析ワークフロー)
@@ -377,252 +383,177 @@ pip install opencv-python numpy pandas scipy scikit-image
 
 ## LFV（局所破綻）検出
 
-### LFV定義
+### LFV定義（最新版）
 
 LFV（Local Failure Verification）の**本質**:
-「**構造的類似度は高い（SSIM ≥ threshold）のに、局所的メトリクスが破綻している**」
+「**構造的類似度は非常に高い（SSIM ≥ 0.95）のに、局所的メトリクスが劣化している**」
 → 人間の目には気づきにくいが、計測すると品質劣化が検出される**逆説的破綻**
 
-**重要な注意:**
-- ❌ SSIM < 0.7 は「絶対的劣化」であり、LFVではない
-- ✅ LFVの本質は「SSIMが高くても破綻している」こと
+**重要な原則:**
+- ✅ **Delta基準のみ**を使用（処理による変化を検出）
+- ❌ **絶対値基準は削除**（元画像の品質は評価しない）
+- ✅ **統計的根拠**（23.9Mブロックの99thパーセンタイル）
 
-**検出条件（正しい理論実装 - 多因子的検出）:**
+**検出条件（最新版 - Delta基準のみ）:**
 ```
-LFV = (local_ssim ≥ ssim_threshold) AND
+LFV = (local_ssim ≥ 0.95) AND
       (
-        【多因子的劣化基準 - Delta値】
-        delta_artifact_block > artifact_threshold OR
-        delta_noise > noise_threshold OR
-        delta_artifact_ringing > ringing_threshold OR
-        delta_texture > texture_threshold OR
-        delta_sharpness < -sharpness_threshold OR
-        delta_edges < -edges_threshold
-
-        OR
-
-        【絶対値基準 - Original値】
-        artifact_block_original_block > absolute_artifact_threshold OR
-        noise_original_block > absolute_noise_threshold OR
-        artifact_ringing_original_block > absolute_ringing_threshold
+        delta_artifact_block > 3.94 OR
+        delta_noise > 0.0008 OR
+        delta_artifact_ringing > 1.97 OR
+        delta_texture > 4.51 OR
+        delta_sharpness < -886.7 OR
+        delta_edges < -5.02
       )
 ```
 
-**論理（正しい理論 - 多因子的検出）:**
-1. **SSIM が高い**（構造的類似度は高い = 見た目は似ている）
-2. **かつ、以下のいずれかが真:**
+**Delta (Δ)** = 処理後の値 - 元画像の値（処理による変化量）
 
-   **【多因子的劣化基準】AI処理による局所的破綻を検出:**
-   - **delta_artifact_block > threshold**: ブロッキングアーティファクトが増加
-   - **delta_noise > threshold**: ノイズが増加
-   - **delta_artifact_ringing > threshold**: リンギングが増加
-   - **delta_texture > threshold**: テクスチャが複雑化/劣化
-   - **delta_sharpness < -threshold**: シャープネスが大幅低下
-   - **delta_edges < -threshold**: エッジ情報が劣化
+**論理:**
+1. **SSIM が非常に高い**（≥0.95 = 構造的には非常に似ている）
+2. **かつ、以下のいずれか1つでも該当:**
+   - **delta_artifact_block > 3.94**: ブロッキングアーティファクトが増加
+   - **delta_noise > 0.0008**: ノイズが増加
+   - **delta_artifact_ringing > 1.97**: リンギングが増加
+   - **delta_texture > 4.51**: テクスチャが劣化
+   - **delta_sharpness < -886.7**: シャープネスが大幅低下
+   - **delta_edges < -5.02**: エッジ情報が劣化
 
-   **【絶対値基準】元画像の高劣化領域を検出:**
-   - **artifact_block_original_block > threshold**: 元画像自体が高アーティファクト
-   - **noise_original_block > threshold**: 元画像自体が高ノイズ
-   - **artifact_ringing_original_block > threshold**: 元画像自体が高リンギング
-
-**正しい理論実装の特徴:**
-- **逆説的検出**: 構造的には良好だが局所的に破綻
-- **多因子的**: 単一メトリクスではなく、複数の品質因子を総合的に評価
-- **見逃し削減**: リンギングだけでなく、テクスチャ、シャープネス、エッジなど多角的に検出
+**理論実装の特徴:**
+- **逆説的検出**: 構造的には非常に良好（SSIM≥0.95）だが局所的に劣化
+- **単因子トリガー型**: 1つでも閾値を超えればLFV（OR条件）
+- **データドリブン**: 23,958,491ブロックの統計分析に基づく閾値設定
 
 ---
 
-### デフォルト閾値と設定根拠
+### デフォルト閾値と設定根拠（最新版）
 
-#### 1. SSIM閾値: ≥ 0.9（注意: 以上で判定）
+すべての閾値は**23,958,491ブロック**の統計分析に基づいて設定されています。
+詳細は `LFV_THRESHOLD_RATIONALE.md` を参照してください。
+
+#### 1. SSIM閾値: ≥ 0.95
 
 **根拠:**
-- **LFVの本質**: 構造的には良好（高SSIM）だが局所的に破綻
+- **LFVの本質**: 構造的には非常に良好（≥0.95）だが局所的に劣化
 - SSIM論文（Wang et al., 2004）における品質分類:
-  - SSIM ≥ 0.95: **Excellent** (優秀)
+  - SSIM ≥ 0.95: **Excellent** (非常に高い構造的類似度)
   - 0.8 ≤ SSIM < 0.95: **Good** (良好)
-  - 0.7 ≤ SSIM < 0.8: **Fair** (普通)
-  - SSIM < 0.7: Poor (絶対的劣化 - **LFVではない**)
 
-- **SSIM ≥ 0.9 の意味**:
-  - 構造的類似度は高い = 見た目は元画像に近い
-  - しかし局所的メトリクスが破綻 = 計測すると劣化が検出される
-  - → これが「逆説的破綻」= LFVの本質
+**意味:**
+- SSIM ≥ 0.95 = 「非常に似ている」なのに劣化している → **強い逆説**
+- より高い閾値 = より強いLFVパラドックス
 
-**設定指針:**
-```
-より厳格: SSIM ≥ 0.95 (優秀な構造だが破綻)
-標準:     SSIM ≥ 0.9  (良好な構造だが破綻)
-より緩和: SSIM ≥ 0.8  (普通の構造だが破綻)
-```
-
-**❌ 間違った理解:**
-- SSIM < 0.7 は絶対的劣化であり、LFVではない
-- LFVは「SSIMが高いのに破綻している」という逆説を検出するもの
+**設定:**
+- **現在**: 0.95（推奨）
+- より厳格: 0.98（最強の逆説）
+- より緩和: 0.90（中程度の逆説）
 
 ---
 
-#### 2. Artifact Threshold: 5.0
+#### 2. Delta Artifact閾値: 3.94
 
 **根拠:**
-- ブロッキングアーティファクトの平均差分値
-- 経験的基準（JPEG品質評価の実践的閾値）:
-  - artifact_block < 2.0: ほぼ知覚不可
-  - 2.0 ≤ artifact < 5.0: 軽微なアーティファクト
-  - **5.0 ≤ artifact: 明確に知覚可能なブロッキング**
+- **99thパーセンタイル法**（23.9M blocks分析）
+- 99%のブロックは3.94以下の変化 → 上位1%を異常検出
 
-- 測定方法:
-  - 8x8ブロック境界での輝度値の不連続性
-  - 値が大きいほどブロック状のアーティファクトが顕著
+**意味:**
+- delta_artifact_block > 3.94 = ブロックノイズが統計的に異常増加
 
-**設定指針:**
-```
-より厳格: Artifact > 10.0 (非常に顕著)
-標準:     Artifact > 5.0  (明確に知覚可能)
-より緩和: Artifact > 3.0  (検出感度高)
-```
+**データ:**
+- 平均: 0.15
+- 標準偏差: 1.12
+- 99th %ile: **3.94**
 
 ---
 
-#### 3. Noise増加閾値: 0.05
+#### 3. Delta Noise閾値: 0.0008
 
 **根拠:**
-- 正規化されたノイズレベルの差分
-- delta_noise > 0.05 = 元画像に比べ**5%以上のノイズ増加**
-- 視覚的に検出可能なノイズレベル
+- **99thパーセンタイル法**
 
-- 測定方法:
-  - DCT高周波成分のエネルギー変化
-  - サイズ正規化済み（ブロックサイズに依存しない）
+**意味:**
+- delta_noise > 0.0008 = ノイズレベルが統計的に異常増加
 
-**設定指針:**
-```
-より厳格: ΔNoise > 0.1  (10%以上の増加)
-標準:     ΔNoise > 0.05 (5%以上の増加)
-より緩和: ΔNoise > 0.03 (3%以上の増加)
-```
+**データ:**
+- 平均: -0.0001
+- 標準偏差: 0.0002
+- 99th %ile: **0.0008**
 
 ---
 
-#### 4. Texture増加閾値: 3.0
+#### 4. Delta Texture閾値: 4.51
 
 **根拠:**
-- GLCM (Gray Level Co-occurrence Matrix) ベースのテクスチャ複雑度
-- delta_texture > 3.0 = テクスチャが複雑化/劣化
-- AI処理によりノイズ様のパターンが発生
+- **99thパーセンタイル法**
+- GLCM（Gray-Level Co-occurrence Matrix）ベースのテクスチャ複雑度
 
-**測定方法:**
-- GLCM特徴量: Contrast, Homogeneity, Energy の統合
-- texture_complexity = contrast × (1 - homogeneity) + (1 - energy) × 10
+**意味:**
+- delta_texture > 4.51 = テクスチャが統計的に異常劣化
 
-**設定指針:**
-```
-より厳格: ΔTexture > 5.0 (顕著な複雑化)
-標準:     ΔTexture > 3.0 (明確な複雑化)
-より緩和: ΔTexture > 1.0 (軽微な複雑化)
-```
+**データ:**
+- 平均: 0.08
+- 標準偏差: 1.35
+- 99th %ile: **4.51**
 
 ---
 
-#### 5. Sharpness低下閾値: < -100
+#### 5. Delta Sharpness閾値: -886.7
 
 **根拠:**
+- **mean - 3σ法**（下側の異常値検出）
 - Laplacianベースのシャープネス測定
-- delta_sharpness < -100 = 明確なぼかし/劣化
-- AI処理によりエッジがぼやける現象を検出
 
-**測定方法:**
-- Laplacianフィルタの分散
-- 値が大きいほどシャープ、小さいほどぼやける
+**意味:**
+- delta_sharpness < -886.7 = シャープネスが統計的に異常低下
 
-**設定指針:**
-```
-より厳格: ΔSharpness < -200 (深刻なぼかし)
-標準:     ΔSharpness < -100 (明確なぼかし)
-より緩和: ΔSharpness < -50  (軽微なぼかし)
-```
+**データ:**
+- 平均: -114.8
+- 標準偏差: 257.3
+- mean - 3σ: **-886.7**
 
 ---
 
-#### 6. Edges劣化閾値: < -5.0
+#### 6. Delta Edges閾値: -5.02
 
 **根拠:**
-- Sobelベースのエッジ強度測定
-- delta_edges < -5.0 = エッジ情報の明確な劣化
-- AI処理によりエッジが失われる現象を検出
+- **mean - 3σ法**
+- Sobelベースのエッジ密度測定
 
-**測定方法:**
-- Sobel gradient (水平+垂直) の平均強度
-- エッジが失われると値が減少
+**意味:**
+- delta_edges < -5.02 = エッジ情報が統計的に異常劣化
 
-**設定指針:**
-```
-より厳格: ΔEdges < -10.0 (深刻なエッジ劣化)
-標準:     ΔEdges < -5.0  (明確なエッジ劣化)
-より緩和: ΔEdges < -3.0  (軽微なエッジ劣化)
-```
+**データ:**
+- 平均: -0.34
+- 標準偏差: 1.56
+- mean - 3σ: **-5.02**
 
 ---
 
-### 絶対値閾値（Option B追加）
-
-#### 4. Absolute Artifact閾値: 15.0
+#### 7. Delta Artifact Ringing閾値: 1.97
 
 **根拠:**
-- 元画像自体が高アーティファクトのブロックを検出
-- Delta値だけでは見逃す可能性がある「元々劣化していた領域」を捕捉
-- 15.0は知覚的に顕著なアーティファクトレベル（Delta 5.0の約3倍）
+- **artifact閾値の50%**（リンギングはartifactの派生）
 
-**測定方法:**
-- `artifact_block_original_block`カラムを使用
-- AI処理前の元画像のブロッキングアーティファクト
+**意味:**
+- delta_artifact_ringing > 1.97 = リンギングが異常増加
 
-**設定指針:**
-```
-より厳格: Artifact > 20.0 (極めて高い)
-標準:     Artifact > 15.0 (明確に高い)
-より緩和: Artifact > 10.0 (やや高い)
-```
+**設定:**
+- artifact_threshold (3.94) × 0.5 = **1.97**
 
 ---
 
-#### 5. Absolute Noise閾値: 0.15
+### 統計的根拠の要約
 
-**根拠:**
-- 元画像自体が高ノイズのブロックを検出
-- 0.15 = 15%のノイズレベル（Delta 0.05の3倍）
-- 元画像が劣化していた領域がAI処理後も低SSIMとなるケースを捕捉
+| メトリクス | 閾値 | 根拠 | 検出率 |
+|-----------|------|------|--------|
+| SSIM | ≥ 0.95 | 非常に高い構造的類似度 | - |
+| Artifact | > 3.94 | 99th %ile | 0.57% |
+| Noise | > 0.0008 | 99th %ile | 0.00% |
+| Texture | > 4.51 | 99th %ile | 5.89% |
+| Sharpness | < -886.7 | mean-3σ | 0.62% |
+| Edges | < -5.02 | mean-3σ | 0.35% |
 
-**測定方法:**
-- `noise_original_block`カラムを使用
-- AI処理前の元画像のノイズレベル
-
-**設定指針:**
-```
-より厳格: Noise > 0.2  (20%以上)
-標準:     Noise > 0.15 (15%以上)
-より緩和: Noise > 0.1  (10%以上)
-```
-
----
-
-#### 6. Absolute Ringing閾値: 8.0
-
-**根拠:**
-- 元画像自体が高リンギングのブロックを検出
-- 8.0はリンギングアーティファクトが顕著なレベル
-- エッジ周辺のオーバーシュート/アンダーシュートを捕捉
-
-**測定方法:**
-- `artifact_ringing_original_block`カラムを使用
-- AI処理前の元画像のリンギングアーティファクト
-
-**設定指針:**
-```
-より厳格: Ringing > 12.0 (極めて顕著)
-標準:     Ringing > 8.0  (明確に顕著)
-より緩和: Ringing > 5.0  (やや顕著)
-```
+**重要**: 絶対値閾値は削除されました（Delta基準のみを使用）
 
 ---
 

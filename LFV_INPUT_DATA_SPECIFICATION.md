@@ -62,6 +62,12 @@ local_ssim ≥ 0.95  （非常に高い構造的類似度）
 
 詳細は `LFV_THRESHOLD_RATIONALE.md` を参照してください。
 
+### 関連ドキュメント
+
+- **`ANALYSIS_METHODS.md`**: プロジェクト全体の分析方法とワークフロー（空間分布分析、詳細な技術解説）
+- **`LFV_THRESHOLD_RATIONALE.md`**: 閾値の統計的根拠の詳細
+- **`GROUND_TRUTH_ANALYSIS_GUIDE.md`**: グラウンドトゥルース分析の実行ガイド
+
 ---
 
 ## 概要
@@ -509,6 +515,287 @@ python extract_lfv_blocks_db.py \
 
 # 確認: 結果CSVファイルを確認
 ls -lh ./lfv_results_20251119/
+```
+
+---
+
+## メトリクス計算方法
+
+### 概要
+
+LFV分析では、ブロック単位で以下のメトリクスを計算します。
+これらのメトリクスは `import_ground_truth_data.py` で自動計算されますが、別のアプリケーションで事前計算する場合は以下のアルゴリズムを使用してください。
+
+### 参照実装
+
+**ファイル名**: `import_ground_truth_data.py`
+
+このファイルには、すべてのメトリクス計算関数が実装されています（lines 291-623）。
+別アプリで実装する際の参照実装として使用できます。
+
+### 各メトリクスの計算方法
+
+#### 1. Sharpness（シャープネス）- `calculate_sharpness()`
+
+**目的**: 画像の鮮鋭度を測定
+
+**アルゴリズム**: ラプラシアン分散法
+```python
+# OpenCV使用例
+laplacian = cv2.Laplacian(image_gray, cv2.CV_64F)
+sharpness = laplacian.var()
+```
+
+**特徴**:
+- 高い値 = 鮮明な画像
+- 低い値 = ボケた画像
+- エッジの強度を測定
+
+---
+
+#### 2. Contrast（コントラスト）- `calculate_contrast()`
+
+**目的**: 明暗の差を測定
+
+**アルゴリズム**: RMS対比（標準偏差）
+```python
+contrast = image_gray.std()
+```
+
+**特徴**:
+- 高い値 = 明暗差が大きい
+- 低い値 = 平坦な画像
+
+---
+
+#### 3. Entropy（エントロピー）- `calculate_entropy()`
+
+**目的**: 情報量・複雑度を測定
+
+**アルゴリズム**: シャノンエントロピー
+```python
+hist = cv2.calcHist([image_gray], [0], None, [256], [0, 256])
+hist = hist.ravel() / hist.sum()
+hist = hist[hist > 0]
+entropy = -np.sum(hist * np.log2(hist))
+```
+
+**特徴**:
+- 高い値 = 情報量が多い（複雑な画像）
+- 低い値 = 情報量が少ない（単純な画像）
+
+---
+
+#### 4. Artifact - Block Noise（ブロックノイズ）- `detect_artifacts()`
+
+**目的**: 圧縮アーティファクト（ブロックノイズ）を検出
+
+**アルゴリズム**: 8x8グリッド境界での不連続性測定
+
+**大きい画像の場合**（h>8 or w>8）:
+```python
+block_noise = 0
+# 垂直境界をチェック
+for y in range(8, h, 8):
+    diff = abs(image[y-1, :] - image[y, :])
+    block_noise += diff.mean()
+# 水平境界をチェック
+for x in range(8, w, 8):
+    diff = abs(image[:, x-1] - image[:, x])
+    block_noise += diff.mean()
+```
+
+**小さいブロックの場合**（≤8x8）:
+```python
+# 中央線での不連続性を測定
+center_y = h // 2
+center_x = w // 2
+v_diff = abs(image[center_y-1, :] - image[center_y, :]).mean()
+h_diff = abs(image[:, center_x-1] - image[:, center_x]).mean()
+block_noise = (h_diff + v_diff) / 2
+```
+
+**特徴**:
+- JPEG圧縮などで発生する8x8ブロック境界のアーティファクトを検出
+
+---
+
+#### 5. Artifact - Ringing（リンギング）- `calculate_ringing()`
+
+**目的**: エッジ周辺の振動（リンギング）を検出
+
+**アルゴリズム**: エッジ領域の標準偏差
+
+```python
+# エッジ検出（Sobel勾配）
+sobel_x = cv2.Sobel(image_gray, cv2.CV_64F, 1, 0, ksize=3)
+sobel_y = cv2.Sobel(image_gray, cv2.CV_64F, 0, 1, ksize=3)
+gradient_magnitude = np.sqrt(sobel_x**2 + sobel_y**2)
+
+# エッジ領域を抽出
+threshold = gradient_magnitude.mean() + gradient_magnitude.std()
+edges = (gradient_magnitude > threshold).astype(np.uint8) * 255
+
+# エッジ領域を拡張
+kernel = np.ones((5, 5), np.uint8)
+edge_region = cv2.dilate(edges, kernel, iterations=2)
+
+# エッジ周辺のピクセルの標準偏差
+edge_pixels = image_gray[edge_region > 0]
+ringing = np.std(edge_pixels) if len(edge_pixels) > 0 else 0
+```
+
+**特徴**:
+- JPEG圧縮でエッジ周辺に現れる波打ち現象
+- 高い値 = 強いリンギング
+
+---
+
+#### 6. Texture（テクスチャ）- `calculate_texture()`
+
+**目的**: テクスチャの複雑度を測定
+
+**アルゴリズム**: GLCM（Gray-Level Co-occurrence Matrix）ベース
+
+```python
+from skimage.feature import graycomatrix, graycoprops
+
+# 画像を量子化（32または64レベル）
+levels = 32 if min(h, w) < 16 else 64
+img_quantized = (image_gray / 256.0 * levels).astype(np.uint8)
+
+# GLCM計算（4方向の平均）
+distances = [1]
+angles = [0, np.pi/4, np.pi/2, 3*np.pi/4]
+glcm = graycomatrix(img_quantized, distances=distances, angles=angles,
+                   levels=levels, symmetric=True, normed=True)
+
+# 特徴量を計算
+contrast = graycoprops(glcm, 'contrast')[0].mean()
+homogeneity = graycoprops(glcm, 'homogeneity')[0].mean()
+energy = graycoprops(glcm, 'energy')[0].mean()
+
+# テクスチャ複雑度
+texture_complexity = contrast * (1 - homogeneity) + (1 - energy) * 10
+```
+
+**特徴**:
+- 学術的に最も信頼性の高いテクスチャ分析手法
+- 高い値 = 複雑なテクスチャ
+
+---
+
+#### 7. Noise（ノイズ）- `calculate_noise()`
+
+**目的**: ノイズレベルを推定
+
+**アルゴリズム**: DCT高周波エネルギー法
+
+```python
+# DCT変換
+img_float = np.float32(image_gray) / 255.0
+H = cv2.dct(img_float)
+
+# 高周波領域の選択（右下の領域）
+threshold_ratio = 0.75 if min(h, w) < 16 else 0.9
+high_freq_h = int(h * threshold_ratio)
+high_freq_w = int(w * threshold_ratio)
+
+# 高周波成分の合計（ノイズレベル）
+noise_level = np.sum(np.abs(H[high_freq_h:, high_freq_w:]))
+noise_level = noise_level / (h * w)  # サイズ正規化
+```
+
+**特徴**:
+- 高周波領域のエネルギーでノイズを推定
+- 高い値 = ノイズが多い
+
+---
+
+#### 8. Edges（エッジ）- `calculate_edges()`
+
+**目的**: エッジ密度を測定
+
+**アルゴリズム**: Sobel勾配ベース
+
+```python
+# Sobel勾配計算
+sobel_x = cv2.Sobel(image_gray, cv2.CV_64F, 1, 0, ksize=3)
+sobel_y = cv2.Sobel(image_gray, cv2.CV_64F, 0, 1, ksize=3)
+
+# 勾配の大きさ
+gradient_magnitude = np.sqrt(sobel_x**2 + sobel_y**2)
+
+# エッジ密度（パーセンテージ）
+edge_density = (gradient_magnitude.mean() / 255.0) * 100
+```
+
+**特徴**:
+- 高い値 = エッジが多い（詳細な画像）
+- 低い値 = エッジが少ない（平坦な画像）
+
+---
+
+#### 9. Frequency Ratios（周波数比）- `calculate_frequency_ratios()`
+
+**目的**: 低周波・高周波エネルギー比を計算
+
+**アルゴリズム**: FFT（高速フーリエ変換）
+
+```python
+# FFT計算
+f_transform = np.fft.fft2(image_gray)
+f_shift = np.fft.fftshift(f_transform)
+magnitude = np.abs(f_shift)
+
+# 中心から半径r以内を低周波とする
+center_h, center_w = h // 2, w // 2
+radius = min(center_h, center_w) // 3
+
+# 円形マスクで低周波領域を定義
+y, x = np.ogrid[:h, :w]
+mask = (x - center_w)**2 + (y - center_h)**2 <= radius**2
+
+low_freq_energy = np.sum(magnitude[mask])
+high_freq_energy = np.sum(magnitude[~mask])
+total_energy = low_freq_energy + high_freq_energy
+
+low_freq_ratio = low_freq_energy / total_energy
+high_freq_ratio = high_freq_energy / total_energy
+```
+
+**特徴**:
+- 低周波比が高い = 平坦・ボケた画像
+- 高周波比が高い = 詳細・シャープな画像
+
+---
+
+### 計算時の注意事項
+
+#### ブロックサイズへの対応
+
+すべてのメトリクス計算関数は**あらゆるサイズのブロック**に対応しています：
+
+- **大きいブロック**（64x64, 128x128等）: 標準アルゴリズムを使用
+- **小さいブロック**（8x8, 16x16等）: 適応的に調整（カーネルサイズ、量子化レベル等）
+- **非常に小さいブロック**（<4x4）: 簡易的な代替手法（標準偏差ベース等）
+
+詳細は `import_ground_truth_data.py` の各関数の実装を参照してください。
+
+#### エラー処理
+
+各関数には例外処理とフォールバック処理が実装されています：
+- GLCM計算失敗時 → Sobelベースに切り替え
+- FFT計算失敗時 → 標準偏差ベースに切り替え
+- 空ブロック → 0.0またはNaNを返す
+
+#### 必須ライブラリ
+
+```python
+import cv2                          # OpenCV (画像処理)
+import numpy as np                  # NumPy (数値計算)
+from scipy import ndimage           # SciPy (画像処理)
+from skimage.feature import graycomatrix, graycoprops  # scikit-image (GLCM)
 ```
 
 ---
