@@ -77,18 +77,187 @@ local_ssim ≥ 0.95  （非常に高い構造的類似度）
 
 ## ディレクトリ構造
 
+### 基本構造
+
 ```
-root_dir/
-└── detailed_YYYYMMDD_HHMMSS/          # 分析結果のルートディレクトリ
-    ├── images_base/                    # 元画像ディレクトリ（オプション）
-    │   └── *.png, *.jpg, etc.
-    └── model_id/                       # モデルIDごとのディレクトリ
-        └── image_id/                   # 画像IDごとのディレクトリ
-            ├── analysis_results.json   # グローバルメトリクス（必須）
-            ├── p6_local_quality_data.csv  # ローカルSSIMデータ（必須）
-            ├── original_image.png      # 元画像（オプション、ブロック分析用）
-            └── processed_image.png     # 処理済み画像（オプション、ブロック分析用）
+detailed_YYYYMMDD_HHMMSS/              # ルートディレクトリ（必須: detailed_で始まる）
+├── images_base/                        # 元画像ディレクトリ（推奨）
+│   ├── img001.png
+│   ├── img002.png
+│   └── ...
+├── model_A/                            # モデルID（処理アルゴリズム名）
+│   ├── img001/                         # 画像ID
+│   │   ├── analysis_results.json       # 必須
+│   │   ├── p6_local_quality_data.csv   # 必須
+│   │   └── img001.png                  # 処理済み画像（推奨）
+│   └── img002/
+│       ├── analysis_results.json
+│       ├── p6_local_quality_data.csv
+│       └── img002.png
+├── model_B/
+│   └── ...
+└── ...
 ```
+
+### 重要な要件
+
+#### 1. ディレクトリ名の制約
+
+**ルートディレクトリは `detailed_` で始まる必要があります**
+
+```python
+# import_ground_truth_data.py の検証コード
+if not root_path.name.startswith('detailed_'):
+    print("Error: The selected directory is not a 'detailed_*' folder.")
+    return
+```
+
+❌ `analysis_20251120/` → エラー
+✅ `detailed_20251120_120000/` → OK
+
+---
+
+### GUIインポートの動作
+
+GUIの「グラウンドトゥルースデータインポート」ボタンは以下の処理を行います：
+
+1. **出力ディレクトリを自動生成**: `ground_truth_analysis_YYYYMMDD_HHMMSS/`
+2. **`import_ground_truth_data.py`を実行**
+3. **画像ディレクトリを自動検出**
+
+#### 画像ファイルの検索順序
+
+**元画像**（`original_path`）:
+1. `analysis_results.json`の`original_path`（絶対パス）
+2. `images_base/`ディレクトリ内（ファイル名で検索）
+3. 画像IDディレクトリ内
+
+**処理済み画像**（`image2_path`）:
+1. `analysis_results.json`の`image2_path`（絶対パス）
+2. `detailed_*/`ディレクトリ直下
+3. 画像IDディレクトリ内
+
+---
+
+### チェックリスト（インポート前の確認）
+
+| チェック項目 | 必須 | 確認方法 |
+|------------|------|---------|
+| ディレクトリ名が`detailed_`で始まる | ✅ | フォルダ名を確認 |
+| モデルIDディレクトリが存在する | ✅ | `detailed_*/model_id/`が存在 |
+| 画像IDディレクトリが存在する | ✅ | `detailed_*/model_id/image_id/`が存在 |
+| `analysis_results.json`が存在する | ✅ | 各画像IDディレクトリ内 |
+| `p6_local_quality_data.csv`が存在する | ✅ | 各画像IDディレクトリ内 |
+| JSONに`original_path`がある | ✅ | 元画像のパス情報 |
+| JSONに`image2_path`がある | ✅ | 処理済み画像のパス情報 |
+| 元画像ファイルが見つかる | ⚠️ | 上記検索順序のいずれか |
+| 処理済み画像ファイルが見つかる | ⚠️ | 上記検索順序のいずれか |
+
+⚠️ 画像ファイルが見つからない場合：
+- グローバルメトリクスは登録される
+- ブロック単位のメトリクス（artifact, noise, texture等）はスキップされる
+- LFV検出が不完全になる
+
+---
+
+### 推奨構成（最も確実）
+
+ブロック分析を確実に実行するための推奨構成：
+
+```
+detailed_20251120_120000/
+├── images_base/                    ← 元画像を全てここに配置
+│   ├── img001.png
+│   ├── img002.png
+│   └── img003.png
+├── model_A/
+│   ├── img001/
+│   │   ├── analysis_results.json   ← original_path, image2_path を含む
+│   │   ├── p6_local_quality_data.csv
+│   │   └── img001.png              ← 処理済み画像をここに配置
+│   ├── img002/
+│   │   ├── analysis_results.json
+│   │   ├── p6_local_quality_data.csv
+│   │   └── img002.png
+│   └── img003/
+│       ├── analysis_results.json
+│       ├── p6_local_quality_data.csv
+│       └── img003.png
+└── model_B/
+    └── ...（同様の構造）
+```
+
+**ポイント**:
+- 元画像は`images_base/`に集約（自動検出される）
+- 処理済み画像は各画像IDディレクトリに配置（確実に見つかる）
+- ファイル名を統一（`img001.png`など）
+
+---
+
+### よくあるエラーと解決方法
+
+#### エラー1: `Error: The selected directory is not a 'detailed_*' folder`
+
+**原因**: 選択したディレクトリ名が`detailed_`で始まっていない
+
+**解決**:
+```bash
+# ディレクトリ名を変更
+mv analysis_20251120 detailed_20251120_120000
+```
+
+---
+
+#### エラー2: `Warning: JSON or CSV file not found in {image_dir}, skipping`
+
+**原因**: 画像IDディレクトリに`analysis_results.json`または`p6_local_quality_data.csv`がない
+
+**解決**:
+- 元のアプリでこれらのファイルを生成する
+- ファイル名が正確か確認（大文字小文字に注意）
+
+---
+
+#### エラー3: `Warning: Could not find original/processed image`
+
+**原因**:
+- `analysis_results.json`の`original_path`/`image2_path`が絶対パスで、そのパスに画像がない
+- `images_base/`に元画像がない
+- 処理済み画像がどこにもない
+
+**解決**:
+1. `images_base/`ディレクトリを作成し、元画像を全て配置
+2. 処理済み画像を画像IDディレクトリに配置
+3. JSONの`original_path`/`image2_path`にファイル名を含める（フルパスでなくてもOK）
+
+```json
+{
+  "original_path": "C:/old/path/img001.png",  // このパスが存在しなくても
+  "image2_path": "C:/old/path/processed/img001.png"  // ファイル名で検索される
+}
+```
+
+---
+
+#### エラー4: `No model directories found in {current_detailed_dir}`
+
+**原因**: `detailed_*/`直下にディレクトリがない（またはファイルのみ）
+
+**解決**:
+- モデルIDディレクトリを作成
+- `images_base`以外のディレクトリが必要
+
+---
+
+#### エラー5: `Skipping block analysis for {image_id}`
+
+**原因**: 画像ファイルが見つからないため、ブロック単位のメトリクス計算をスキップ
+
+**影響**:
+- `local_comparison_metrics`テーブルにデータが入らない
+- LFV検出ができない
+
+**解決**: 上記「推奨構成」に従って画像ファイルを配置
 
 ## 必須ファイル
 
