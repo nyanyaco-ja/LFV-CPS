@@ -1,6 +1,7 @@
 lfv_analysis.db*
 @lfv_analysis.db
 venv/
+venv_wsl/
 analysis_results_*/
 __pycache__/
 local_summary.csv
@@ -12,3 +13,30 @@ ground_truth_analysis.db
 local_metrics_comparison.csv
 local_difference_metrics.csv
 @
+
+# Test files
+Test_*.py
+check_*.py
+get_min_ssim.py
+create_comparison_csv.py
+update_explanation.py
+
+# Analysis output directories
+ground_truth_analysis_*/
+hierarchical_analysis_results*/
+testDB/
+
+# CSV output files
+*_regression_details.csv
+*_residuals_fitted.csv
+batch_analysis_*.csv
+ground_truth_comparison.csv
+integrated_analysis_results.csv
+lfv_proof_summary.csv
+lfv_spatial_analysis.csv
+p6_local_quality_data_statistics.csv
+spatial_distribution_analysis.csv
+ssim_hierarchical_distribution.csv
+
+# Documentation (temporary)
+how_to_run_comparison_csv.md
