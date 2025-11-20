@@ -179,30 +179,44 @@ def analyze_boundary_bias_cause(lfv_csv_path, output_dir='.'):
         print(f"  {i}. {r['metric']}: 境界部が{direction} (比率: {r['ratio']:.2f}x)")
 
     # トリガー因子で境界偏りが大きいもの
-    print("\nLFV検出で境界偏りが大きいトリガー因子：")
-    trigger_analysis.sort(key=lambda x: x['ratio'], reverse=True)
+    print("\n【境界部で多いトリガー因子】（境界/中央 > 1.0）：")
+    boundary_triggers = [t for t in trigger_analysis if t['ratio'] > 1.0]
+    boundary_triggers.sort(key=lambda x: x['ratio'], reverse=True)
 
-    for i, t in enumerate(trigger_analysis, 1):
+    for i, t in enumerate(boundary_triggers, 1):
         print(f"  {i}. {t['metric']}: 境界{t['boundary_pct']:.1f}% vs 中央{t['center_pct']:.1f}% (比率: {t['ratio']:.2f}x)")
+
+    # 中央部で多いトリガー因子
+    print("\n【中央部で多いトリガー因子】（境界/中央 < 1.0）：")
+    center_triggers = [t for t in trigger_analysis if t['ratio'] < 1.0]
+    center_triggers.sort(key=lambda x: x['ratio'])
+
+    for i, t in enumerate(center_triggers, 1):
+        center_ratio = 1.0 / t['ratio'] if t['ratio'] > 0 else float('inf')
+        print(f"  {i}. {t['metric']}: 中央{t['center_pct']:.1f}% vs 境界{t['boundary_pct']:.1f}% (中央が{center_ratio:.2f}x多い)")
 
     print("\n" + "="*80)
     print("5. 結論と考察")
     print("="*80)
 
     # 最も影響力のあるメトリクスを特定
-    top_trigger = max(trigger_analysis, key=lambda x: x['ratio'])
+    top_boundary_trigger = max(trigger_analysis, key=lambda x: x['ratio'])
+    top_center_trigger = min(trigger_analysis, key=lambda x: x['ratio'])
     top_delta = max(delta_results, key=lambda x: abs(x['ratio'] - 1))
     top_original = max(original_results, key=lambda x: abs(x['ratio'] - 1))
 
-    print("\n【境界バイアスの主要因】")
+    print("\n【境界部のLFV主要因】")
     print(f"\n1. 最も境界偏りが大きいトリガー因子:")
-    print(f"   → {top_trigger['metric']} ({top_trigger['ratio']:.2f}x)")
+    print(f"   → {top_boundary_trigger['metric']} ({top_boundary_trigger['ratio']:.2f}x)")
 
-    print(f"\n2. 境界部で最も変化が大きいDelta:")
-    print(f"   → {top_delta['metric']} ({top_delta['ratio']:.2f}x)")
-
-    print(f"\n3. 元画像で最も境界/中央差が大きい特性:")
+    print(f"\n2. 元画像で最も境界/中央差が大きい特性:")
     print(f"   → {top_original['metric']} ({top_original['ratio']:.2f}x)")
+
+    print("\n【中央部のLFV主要因】")
+    center_ratio = 1.0 / top_center_trigger['ratio'] if top_center_trigger['ratio'] > 0 else float('inf')
+    print(f"\n1. 最も中央偏りが大きいトリガー因子:")
+    print(f"   → {top_center_trigger['metric']} (中央が{center_ratio:.2f}x多い)")
+    print(f"      境界{top_center_trigger['boundary_pct']:.1f}% vs 中央{top_center_trigger['center_pct']:.1f}%")
 
     # 考察
     print("\n【考察】")
@@ -220,9 +234,17 @@ def analyze_boundary_bias_cause(lfv_csv_path, output_dir='.'):
         print("   → パディング、オーバーラップ処理、または境界条件の問題")
 
     # パターン3: 特定のメトリクスが境界で問題
-    if top_trigger['ratio'] > 2.0:
+    if top_boundary_trigger['ratio'] > 2.0:
         print("\n■ 特定のメトリクスが境界で著しく閾値超過")
-        print(f"   → {top_trigger['metric']}が境界部で{top_trigger['ratio']:.1f}倍高い閾値超過率")
+        print(f"   → {top_boundary_trigger['metric']}が境界部で{top_boundary_trigger['ratio']:.1f}倍高い閾値超過率")
+
+    # パターン4: 中央部で特定のメトリクスが問題
+    if top_center_trigger['ratio'] < 0.5:
+        center_ratio = 1.0 / top_center_trigger['ratio'] if top_center_trigger['ratio'] > 0 else float('inf')
+        print("\n■ 中央部で特定のメトリクスが著しく閾値超過")
+        print(f"   → {top_center_trigger['metric']}が中央部で{center_ratio:.1f}倍高い閾値超過率")
+        print(f"      境界{top_center_trigger['boundary_pct']:.1f}% vs 中央{top_center_trigger['center_pct']:.1f}%")
+        print("   → 画像中央の複雑なテクスチャ領域が処理で劣化している可能性")
 
     # 結果をCSVに保存
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
