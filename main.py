@@ -379,6 +379,30 @@ class AnalysisModel:
 
         return self._run_command_internal(cmd)
 
+    def run_calculate_delta_thresholds_model(self):
+        """Delta閾値計算を実行"""
+        if not self.current_ground_truth_output_dir:
+            self.log_message("Error: Ground truth analysis directory not set.\n")
+            return 1, []
+
+        output_dir = self.current_ground_truth_output_dir
+        db_path = os.path.join(output_dir, 'ground_truth_analysis.db')
+
+        if not os.path.exists(db_path):
+            self.log_message(f"Error: {db_path} not found.\n")
+            self.log_message("Please run 'Ground Truth Analysis' first.\n")
+            return 1, []
+
+        self.log_message(f"Calculating delta thresholds from: {db_path}\n")
+        self.log_message("This may take several minutes for large databases...\n")
+
+        cmd = [
+            sys.executable, 'analyze_delta_statistics.py',
+            '--db_path', db_path
+        ]
+
+        return self._run_command_internal(cmd)
+
     def run_extract_perfect_ssim_model(self):
         """SSIM=1.0ブロック完全抽出を実行（SQLiteベース優先）"""
         if not self.current_ground_truth_output_dir:
@@ -863,6 +887,9 @@ class App(tk.Tk):
         self.spatial_distribution_analysis_button = tk.Button(self.ground_truth_tab, text="空間分布分析を実行 (SQLite直接・高速)", command=self.run_spatial_distribution_analysis, width=40, height=2, bg='#C1FFDD')
         self.spatial_distribution_analysis_button.pack(padx=5, pady=5)
 
+        self.calculate_delta_thresholds_button = tk.Button(self.ground_truth_tab, text="Delta閾値計算 (SSIM≥0.95)", command=self.run_calculate_delta_thresholds, width=40, height=2, bg='#B3E5FC')
+        self.calculate_delta_thresholds_button.pack(padx=5, pady=5)
+
         self.extract_lfv_button = tk.Button(self.ground_truth_tab, text="LFV（局所破綻）ブロック抽出", command=self.run_extract_lfv, width=40, height=2, bg='#FFD4D4')
         self.extract_lfv_button.pack(padx=5, pady=5)
 
@@ -1186,6 +1213,35 @@ class App(tk.Tk):
         })
 
         self.run_command_in_thread(self.model.run_extract_lfv_model)
+
+    def run_calculate_delta_thresholds(self):
+        """Delta閾値計算を実行（フォルダ自動検出機能付き）"""
+        analysis_dir = self.ground_truth_analysis_dir.get().strip()
+
+        # フォルダが設定されていない場合、最新フォルダを自動検出
+        if not analysis_dir:
+            latest_dir = self.find_latest_ground_truth_analysis_dir()
+            if latest_dir:
+                from tkinter import messagebox
+                response = messagebox.askyesnocancel(
+                    "フォルダ自動検出",
+                    f"以下の最新フォルダが見つかりました:\n\n{latest_dir}\n\nこのフォルダで実行しますか？"
+                )
+                if response is True:
+                    self.ground_truth_analysis_dir.set(latest_dir)
+                    analysis_dir = latest_dir
+                elif response is False:
+                    self.browse_ground_truth_analysis_dir()
+                    return
+                else:
+                    return
+            else:
+                from tkinter import messagebox
+                messagebox.showerror("Error", "Ground truth analysis フォルダが見つかりません。\nフォルダを選択してください。")
+                return
+
+        self.model.set_ground_truth_output_dir(analysis_dir)
+        self.run_command_in_thread(self.model.run_calculate_delta_thresholds_model)
 
     def run_analyze_boundary_bias(self):
         """境界バイアス原因分析を実行（フォルダ自動検出機能付き）"""
