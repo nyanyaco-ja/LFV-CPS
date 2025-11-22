@@ -13,6 +13,8 @@ import numpy as np
 import argparse
 from datetime import datetime
 from pathlib import Path
+import sys
+from io import StringIO
 
 def analyze_delta_statistics(db_path, ssim_threshold=0.95):
     """
@@ -220,18 +222,29 @@ def main():
 
     args = parser.parse_args()
 
+    # stdoutをキャプチャしてレポートを保存
+    old_stdout = sys.stdout
+    sys.stdout = captured_output = StringIO()
+
     recommendations = analyze_delta_statistics(args.db_path, args.ssim_threshold)
 
+    # stdoutを元に戻す
+    report_content = captured_output.getvalue()
+    sys.stdout = old_stdout
+
+    # コンソールにも出力
+    print(report_content)
+
     if recommendations:
-        # CSV出力（DBと同じディレクトリに保存）
+        # 出力ディレクトリ（DBと同じディレクトリ）
         db_path = Path(args.db_path)
         output_dir = db_path.parent
         output_dir.mkdir(parents=True, exist_ok=True)
 
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        csv_path = output_dir / f"delta_thresholds_ssim{args.ssim_threshold}_{timestamp}.csv"
 
-        # 推奨閾値をCSVに保存
+        # CSV出力（推奨閾値）
+        csv_path = output_dir / f"delta_thresholds_ssim{args.ssim_threshold}_{timestamp}.csv"
         rows = []
         for metric, value in recommendations.items():
             # 適切な丸め
@@ -249,7 +262,13 @@ def main():
 
         df = pd.DataFrame(rows)
         df.to_csv(csv_path, index=False)
-        print(f"\n結果を保存しました: {csv_path}")
+        print(f"\n推奨閾値を保存しました: {csv_path}")
+
+        # TXT出力（詳細レポート）
+        txt_path = output_dir / f"delta_statistics_report_ssim{args.ssim_threshold}_{timestamp}.txt"
+        with open(txt_path, 'w', encoding='utf-8') as f:
+            f.write(report_content)
+        print(f"詳細レポートを保存しました: {txt_path}")
 
 if __name__ == "__main__":
     main()
