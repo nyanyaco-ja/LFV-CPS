@@ -1240,7 +1240,9 @@ class App(tk.Tk):
                 messagebox.showerror("Error", "Ground truth analysis フォルダが見つかりません。\nフォルダを選択してください。")
                 return
 
-        self.model.set_ground_truth_output_dir(analysis_dir)
+        self.model.update_params({
+            'current_ground_truth_output_dir': analysis_dir
+        })
         self.run_command_in_thread(self.model.run_calculate_delta_thresholds_model)
 
     def run_analyze_boundary_bias(self):
