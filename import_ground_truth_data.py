@@ -657,6 +657,12 @@ def import_ground_truth_data(root_dir, db_path, original_images_dir=None, proces
     conn = None
     try:
         conn = sqlite3.connect(db_path)
+
+        # パフォーマンス最適化（キャッシュサイズのみ・安全）
+        cursor = conn.cursor()
+        cursor.execute("PRAGMA cache_size = -2000000")   # 2GBキャッシュ
+        print("SQLite PRAGMA cache_size set to 2GB")
+
         if not root_path.name.startswith('detailed_'):
             print(f"Error: The selected directory '{root_dir}' is not a 'detailed_*' folder. Please select a directory that starts with 'detailed_'.")
             return
