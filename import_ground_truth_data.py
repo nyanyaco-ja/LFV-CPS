@@ -657,15 +657,6 @@ def import_ground_truth_data(root_dir, db_path, original_images_dir=None, proces
     conn = None
     try:
         conn = sqlite3.connect(db_path)
-
-        # パフォーマンス最適化（安全性維持）
-        cursor = conn.cursor()
-        cursor.execute("PRAGMA journal_mode = WAL")
-        cursor.execute("PRAGMA synchronous = FULL")      # 電源障害完全保護
-        cursor.execute("PRAGMA cache_size = -2000000")   # 2GBキャッシュ
-        cursor.execute("PRAGMA temp_store = MEMORY")
-        print("SQLite PRAGMA settings applied: WAL mode, FULL sync, 2GB cache")
-
         if not root_path.name.startswith('detailed_'):
             print(f"Error: The selected directory '{root_dir}' is not a 'detailed_*' folder. Please select a directory that starts with 'detailed_'.")
             return
