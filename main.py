@@ -1232,7 +1232,9 @@ class App(tk.Tk):
                     analysis_dir = latest_dir
                 elif response is False:
                     self.browse_ground_truth_analysis_dir()
-                    return
+                    analysis_dir = self.ground_truth_analysis_dir.get().strip()
+                    if not analysis_dir:
+                        return
                 else:
                     return
             else:
@@ -1240,7 +1242,7 @@ class App(tk.Tk):
                 messagebox.showerror("Error", "Ground truth analysis フォルダが見つかりません。\nフォルダを選択してください。")
                 return
 
-        self.model.update_params({
+        self.model.set_parameters({
             'current_ground_truth_output_dir': analysis_dir
         })
         self.run_command_in_thread(self.model.run_calculate_delta_thresholds_model)
