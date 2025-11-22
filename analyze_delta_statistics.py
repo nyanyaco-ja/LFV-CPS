@@ -2,7 +2,7 @@
 Delta統計分析スクリプト
 
 目的:
-- SSIM≥0.9の全ブロックのDelta値の統計分析
+- SSIM≥0.95の全ブロックのDelta値の統計分析
 - 適切なLFV検出閾値の推定（データに基づく）
 - 外れ値検出による閾値設定
 """
@@ -11,8 +11,10 @@ import sqlite3
 import pandas as pd
 import numpy as np
 import argparse
+from datetime import datetime
+from pathlib import Path
 
-def analyze_delta_statistics(db_path, ssim_threshold=0.9):
+def analyze_delta_statistics(db_path, ssim_threshold=0.95):
     """
     データベースからDelta統計を分析
     """
@@ -213,11 +215,41 @@ def analyze_delta_statistics(db_path, ssim_threshold=0.9):
 def main():
     parser = argparse.ArgumentParser(description="Analyze delta statistics for LFV threshold determination")
     parser.add_argument('--db_path', required=True, help='Path to ground_truth_analysis.db')
-    parser.add_argument('--ssim_threshold', type=float, default=0.9, help='SSIM threshold (default: 0.9)')
+    parser.add_argument('--ssim_threshold', type=float, default=0.95, help='SSIM threshold (default: 0.95)')
+    parser.add_argument('--output_dir', default='.', help='Output directory for CSV results')
 
     args = parser.parse_args()
 
-    analyze_delta_statistics(args.db_path, args.ssim_threshold)
+    recommendations = analyze_delta_statistics(args.db_path, args.ssim_threshold)
+
+    if recommendations:
+        # CSV出力（DBと同じディレクトリに保存）
+        db_path = Path(args.db_path)
+        output_dir = db_path.parent
+        output_dir.mkdir(parents=True, exist_ok=True)
+
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        csv_path = output_dir / f"delta_thresholds_ssim{args.ssim_threshold}_{timestamp}.csv"
+
+        # 推奨閾値をCSVに保存
+        rows = []
+        for metric, value in recommendations.items():
+            # 適切な丸め
+            if 'noise' in metric:
+                rounded = round(value, 4)
+            elif 'sharpness' in metric:
+                rounded = round(value, 1)
+            else:
+                rounded = round(value, 2)
+            rows.append({
+                'metric': metric,
+                'recommended_threshold': rounded,
+                'raw_value': value
+            })
+
+        df = pd.DataFrame(rows)
+        df.to_csv(csv_path, index=False)
+        print(f"\n結果を保存しました: {csv_path}")
 
 if __name__ == "__main__":
     main()

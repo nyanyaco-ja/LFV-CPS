@@ -1,0 +1,7 @@
+metric,recommended_threshold,raw_value
+delta_artifact_block,4.38,4.375
+delta_noise,0.0009,0.0009024160073749948
+delta_artifact_ringing,6.52,6.5222647227497355
+delta_texture,4.65,4.651278458691268
+delta_sharpness,-556.6,-556.632548037307
+delta_edges,-4.74,-4.739418481924243

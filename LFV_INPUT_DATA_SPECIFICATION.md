@@ -36,12 +36,12 @@ local_ssim ≥ 0.95  （非常に高い構造的類似度）
 
 | メトリクス | 条件 | 閾値 | 根拠 |
 |-----------|------|------|------|
-| Artifact（ブロックノイズ） | `delta > 3.94` | 3.94 | 99th %ile（23.9M blocks） |
-| Noise（ノイズ） | `delta > 0.0008` | 0.0008 | 99th %ile |
+| Artifact（ブロックノイズ） | `delta > 4.38` | 4.38 | 99th %ile（23.9M blocks） |
+| Noise（ノイズ） | `delta > 0.0009` | 0.0009 | 99th %ile |
 | Artifact Ringing（リンギング） | `delta > 1.97` | 1.97 | artifact閾値の50% |
-| Texture（テクスチャ） | `delta > 4.51` | 4.51 | 99th %ile |
-| Sharpness（シャープネス） | `delta < -886.7` | 886.7 | mean-3σ（劣化=負の値） |
-| Edges（エッジ） | `delta < -5.02` | 5.02 | mean-3σ（劣化=負の値） |
+| Texture（テクスチャ） | `delta > 4.65` | 4.65 | 99th %ile |
+| Sharpness（シャープネス） | `delta < -556.6` | 556.6 | mean-3σ（劣化=負の値） |
+| Edges（エッジ） | `delta < -4.74` | 4.74 | mean-3σ（劣化=負の値） |
 
 **Delta（Δ）** = 処理後の値 - 元画像の値（処理による変化量）
 
@@ -535,11 +535,11 @@ python extract_lfv_blocks_db.py \
   --db_path ground_truth_analysis.db \
   --output_dir ./lfv_results \
   --ssim_threshold 0.95 \
-  --artifact_threshold 3.94 \
-  --noise_threshold 0.0008 \
-  --texture_threshold 4.51 \
-  --sharpness_threshold 886.7 \
-  --edges_threshold 5.02
+  --artifact_threshold 4.38 \
+  --noise_threshold 0.0009 \
+  --texture_threshold 4.65 \
+  --sharpness_threshold 556.6 \
+  --edges_threshold 4.74
 ```
 
 **パラメータ**:
@@ -548,11 +548,11 @@ python extract_lfv_blocks_db.py \
 | `--db_path` | ❌ | `ground_truth_analysis.db` | インポート済みデータベースのパス |
 | `--output_dir` | ❌ | `.` | 出力CSVファイルの保存ディレクトリ |
 | `--ssim_threshold` | ❌ | `0.95` | SSIM閾値（これ以上で逆説） |
-| `--artifact_threshold` | ❌ | `3.94` | Delta artifact閾値（99th %ile） |
-| `--noise_threshold` | ❌ | `0.0008` | Delta noise閾値（99th %ile） |
-| `--texture_threshold` | ❌ | `4.51` | Delta texture閾値（99th %ile） |
-| `--sharpness_threshold` | ❌ | `886.7` | Delta sharpness閾値（mean-3σ） |
-| `--edges_threshold` | ❌ | `5.02` | Delta edges閾値（mean-3σ） |
+| `--artifact_threshold` | ❌ | `4.38` | Delta artifact閾値（99th %ile） |
+| `--noise_threshold` | ❌ | `0.0009` | Delta noise閾値（99th %ile） |
+| `--texture_threshold` | ❌ | `4.65` | Delta texture閾値（99th %ile） |
+| `--sharpness_threshold` | ❌ | `556.6` | Delta sharpness閾値（mean-3σ） |
+| `--edges_threshold` | ❌ | `4.74` | Delta edges閾値（mean-3σ） |
 
 **実行例**:
 ```bash
@@ -605,12 +605,12 @@ is_lfv,trigger_factors
 **is_lfv判定ロジック**:
 ```
 is_lfv = True ⇔ (local_ssim ≥ 0.95) AND (いずれか1つ該当)
-  ✓ delta_artifact_block > 3.94
-  ✓ delta_noise > 0.0008
+  ✓ delta_artifact_block > 4.38
+  ✓ delta_noise > 0.0009
   ✓ delta_artifact_ringing > 1.97
-  ✓ delta_texture > 4.51
-  ✓ delta_sharpness < -886.7
-  ✓ delta_edges < -5.02
+  ✓ delta_texture > 4.65
+  ✓ delta_sharpness < -556.6
+  ✓ delta_edges < -4.74
 ```
 
 ---
@@ -705,7 +705,7 @@ python analyze_boundary_bias_cause.py \
   --output_dir /path/to/output
 ```
 
-### 分析結果（23,958,491ブロックの大規模分析）
+### 分析結果（LFVブロックの空間分布分析）
 
 #### 境界部 vs 中央部のLFVトリガー因子
 

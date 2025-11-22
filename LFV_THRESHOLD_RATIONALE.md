@@ -4,23 +4,23 @@
 
 LFV（Local Failure Verification）検出のデフォルト閾値は、**実データの統計分析に基づいて設定**されています。
 
-- **分析対象**: 23,958,491ブロック（SSIM≥0.9）
+- **分析対象**: SSIM≥0.95のブロック
 - **データソース**: ground_truth_analysis.db
-- **分析日**: 2025-11-18
+- **分析日**: 2025-11-22
 - **根拠**: 99thパーセンタイル法（上位1%を外れ値として検出）
 
 ---
 
 ## デフォルト閾値一覧
 
-| メトリクス | デフォルト値 | 根拠 | 検出率 |
-|-----------|-------------|------|--------|
-| **delta_artifact_block** | 3.94 | 99thパーセンタイル | 0.57% |
-| **delta_noise** | 0.0008 | 99thパーセンタイル | 0.00% |
-| **delta_texture** | 4.51 | 99thパーセンタイル | 5.89% |
-| **delta_sharpness** | -886.7 | mean - 3σ (下側) | 0.62% |
-| **delta_edges** | -5.02 | mean - 3σ (下側) | 0.35% |
-| **delta_artifact_ringing** | 5.9 | 99thパーセンタイル | 4.22% |
+| メトリクス | デフォルト値 | 根拠 |
+|-----------|-------------|------|
+| **delta_artifact_block** | 4.38 | 99thパーセンタイル |
+| **delta_noise** | 0.0009 | 99thパーセンタイル |
+| **delta_texture** | 4.65 | 99thパーセンタイル |
+| **delta_sharpness** | -556.6 | mean - 3σ (下側) |
+| **delta_edges** | -4.74 | mean - 3σ (下側) |
+| **delta_artifact_ringing** | 6.52 | 99thパーセンタイル |
 
 *検出率: 現在のデータセットで該当閾値を超えるブロックの割合*
 
@@ -164,12 +164,12 @@ LFV（Local Failure Verification）検出のデフォルト閾値は、**実デ�
 
 ```python
 is_lfv = (
-    (delta_artifact_block > 3.94)
-    OR (delta_noise > 0.0008)
-    OR (delta_artifact_ringing > 5.9)
-    OR (delta_texture > 4.51)
-    OR (delta_sharpness < -886.7)
-    OR (delta_edges < -5.02)
+    (delta_artifact_block > 4.38)
+    OR (delta_noise > 0.0009)
+    OR (delta_artifact_ringing > 6.52)
+    OR (delta_texture > 4.65)
+    OR (delta_sharpness < -556.6)
+    OR (delta_edges < -4.74)
 )
 ```
 
@@ -220,9 +220,9 @@ is_lfv = (
 # 統計分析を実行
 python analyze_delta_statistics.py \
   --db_path ground_truth_analysis.db \
-  --ssim_threshold 0.9
+  --ssim_threshold 0.95
 
-# 出力された推奨値をmain.pyに反映
+# 出力されたCSV（delta_thresholds_ssim0.95_*.csv）の推奨値をmain.pyに反映
 ```
 
 ---
@@ -285,8 +285,13 @@ cat delta_statistics_report.txt
 
 ## 更新履歴
 
+- **2025-11-22**: v1.7.2 閾値修正
+  - 分析対象をSSIM≥0.9からSSIM≥0.95に変更（LFV検出条件と一致）
+  - 新しい閾値を算出（統計的整合性の改善）
+  - 詳細な統計値は再計算により更新予定
+
 - **2025-11-18**: 初版作成
-  - 23.9Mブロックの統計分析
+  - 23.9Mブロックの統計分析（SSIM≥0.9）
   - 99thパーセンタイル法による閾値決定
   - 絶対値基準の削除
   - データドリブンなデフォルト値の設定

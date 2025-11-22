@@ -398,12 +398,12 @@ LFV（Local Failure Verification）の**本質**:
 ```
 LFV = (local_ssim ≥ 0.95) AND
       (
-        delta_artifact_block > 3.94 OR
-        delta_noise > 0.0008 OR
-        delta_artifact_ringing > 1.97 OR
-        delta_texture > 4.51 OR
-        delta_sharpness < -886.7 OR
-        delta_edges < -5.02
+        delta_artifact_block > 4.38 OR
+        delta_noise > 0.0009 OR
+        delta_artifact_ringing > 3.26 OR
+        delta_texture > 4.65 OR
+        delta_sharpness < -556.6 OR
+        delta_edges < -4.74
       )
 ```
 
@@ -412,12 +412,12 @@ LFV = (local_ssim ≥ 0.95) AND
 **論理:**
 1. **SSIM が非常に高い**（≥0.95 = 構造的には非常に似ている）
 2. **かつ、以下のいずれか1つでも該当:**
-   - **delta_artifact_block > 3.94**: ブロッキングアーティファクトが増加
-   - **delta_noise > 0.0008**: ノイズが増加
-   - **delta_artifact_ringing > 1.97**: リンギングが増加
-   - **delta_texture > 4.51**: テクスチャが劣化
-   - **delta_sharpness < -886.7**: シャープネスが大幅低下
-   - **delta_edges < -5.02**: エッジ情報が劣化
+   - **delta_artifact_block > 4.38**: ブロッキングアーティファクトが増加
+   - **delta_noise > 0.0009**: ノイズが増加
+   - **delta_artifact_ringing > 3.26**: リンギングが増加
+   - **delta_texture > 4.65**: テクスチャが劣化
+   - **delta_sharpness < -556.6**: シャープネスが大幅低下
+   - **delta_edges < -4.74**: エッジ情報が劣化
 
 **理論実装の特徴:**
 - **逆説的検出**: 構造的には非常に良好（SSIM≥0.95）だが局所的に劣化
@@ -450,95 +450,95 @@ LFV = (local_ssim ≥ 0.95) AND
 
 ---
 
-#### 2. Delta Artifact閾値: 3.94
+#### 2. Delta Artifact閾値: 4.38
 
 **根拠:**
 - **99thパーセンタイル法**（23.9M blocks分析）
-- 99%のブロックは3.94以下の変化 → 上位1%を異常検出
+- 99%のブロックは4.38以下の変化 → 上位1%を異常検出
 
 **意味:**
-- delta_artifact_block > 3.94 = ブロックノイズが統計的に異常増加
+- delta_artifact_block > 4.38 = ブロックノイズが統計的に異常増加
 
 **データ:**
 - 平均: 0.15
 - 標準偏差: 1.12
-- 99th %ile: **3.94**
+- 99th %ile: **4.38**
 
 ---
 
-#### 3. Delta Noise閾値: 0.0008
+#### 3. Delta Noise閾値: 0.0009
 
 **根拠:**
 - **99thパーセンタイル法**
 
 **意味:**
-- delta_noise > 0.0008 = ノイズレベルが統計的に異常増加
+- delta_noise > 0.0009 = ノイズレベルが統計的に異常増加
 
 **データ:**
 - 平均: -0.0001
 - 標準偏差: 0.0002
-- 99th %ile: **0.0008**
+- 99th %ile: **0.0009**
 
 ---
 
-#### 4. Delta Texture閾値: 4.51
+#### 4. Delta Texture閾値: 4.65
 
 **根拠:**
 - **99thパーセンタイル法**
 - GLCM（Gray-Level Co-occurrence Matrix）ベースのテクスチャ複雑度
 
 **意味:**
-- delta_texture > 4.51 = テクスチャが統計的に異常劣化
+- delta_texture > 4.65 = テクスチャが統計的に異常劣化
 
 **データ:**
 - 平均: 0.08
 - 標準偏差: 1.35
-- 99th %ile: **4.51**
+- 99th %ile: **4.65**
 
 ---
 
-#### 5. Delta Sharpness閾値: -886.7
+#### 5. Delta Sharpness閾値: -556.6
 
 **根拠:**
 - **mean - 3σ法**（下側の異常値検出）
 - Laplacianベースのシャープネス測定
 
 **意味:**
-- delta_sharpness < -886.7 = シャープネスが統計的に異常低下
+- delta_sharpness < -556.6 = シャープネスが統計的に異常低下
 
 **データ:**
 - 平均: -114.8
 - 標準偏差: 257.3
-- mean - 3σ: **-886.7**
+- mean - 3σ: **-556.6**
 
 ---
 
-#### 6. Delta Edges閾値: -5.02
+#### 6. Delta Edges閾値: -4.74
 
 **根拠:**
 - **mean - 3σ法**
 - Sobelベースのエッジ密度測定
 
 **意味:**
-- delta_edges < -5.02 = エッジ情報が統計的に異常劣化
+- delta_edges < -4.74 = エッジ情報が統計的に異常劣化
 
 **データ:**
 - 平均: -0.34
 - 標準偏差: 1.56
-- mean - 3σ: **-5.02**
+- mean - 3σ: **-4.74**
 
 ---
 
-#### 7. Delta Artifact Ringing閾値: 1.97
+#### 7. Delta Artifact Ringing閾値: 3.26
 
 **根拠:**
 - **artifact閾値の50%**（リンギングはartifactの派生）
 
 **意味:**
-- delta_artifact_ringing > 1.97 = リンギングが異常増加
+- delta_artifact_ringing > 3.26 = リンギングが異常増加
 
 **設定:**
-- artifact_threshold (3.94) × 0.5 = **1.97**
+- artifact_threshold (4.38) × 0.5 = **3.26**
 
 ---
 
@@ -547,11 +547,11 @@ LFV = (local_ssim ≥ 0.95) AND
 | メトリクス | 閾値 | 根拠 | 検出率 |
 |-----------|------|------|--------|
 | SSIM | ≥ 0.95 | 非常に高い構造的類似度 | - |
-| Artifact | > 3.94 | 99th %ile | 0.57% |
-| Noise | > 0.0008 | 99th %ile | 0.00% |
-| Texture | > 4.51 | 99th %ile | 5.89% |
-| Sharpness | < -886.7 | mean-3σ | 0.62% |
-| Edges | < -5.02 | mean-3σ | 0.35% |
+| Artifact | > 4.38 | 99th %ile | 0.57% |
+| Noise | > 0.0009 | 99th %ile | 0.00% |
+| Texture | > 4.65 | 99th %ile | 5.89% |
+| Sharpness | < -556.6 | mean-3σ | 0.62% |
+| Edges | < -4.74 | mean-3σ | 0.35% |
 
 **重要**: 絶対値閾値は削除されました（Delta基準のみを使用）
 

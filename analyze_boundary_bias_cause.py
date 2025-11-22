@@ -119,11 +119,11 @@ def analyze_boundary_bias_cause(lfv_csv_path, output_dir='.'):
 
     # 各メトリクスが閾値を超えている割合
     thresholds = {
-        'delta_artifact_block': (3.94, '>'),
-        'delta_noise': (0.0008, '>'),
-        'delta_texture': (4.51, '>'),
-        'delta_sharpness': (-886.7, '<'),
-        'delta_edges': (-5.02, '<')
+        'delta_artifact_block': (4.38, '>'),
+        'delta_noise': (0.0009, '>'),
+        'delta_texture': (4.65, '>'),
+        'delta_sharpness': (-556.6, '<'),
+        'delta_edges': (-4.74, '<')
     }
 
     print("\n各メトリクスが閾値を超えている割合：")
