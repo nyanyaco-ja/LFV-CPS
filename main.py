@@ -1083,78 +1083,172 @@ class App(tk.Tk):
 
         from tkinter import messagebox
         import glob
+        import csv
+        from datetime import datetime
 
         # ディレクトリ構造の確認
         images_base_path = os.path.join(root_dir, 'images_base')
 
-        # 各要素のカウントと確認
-        original_pngs = []
-        processed_pngs = []
-        model_dirs = []
-        analysis_files = []
-
-        # 元画像PNG
+        # 元画像PNGをファイル名でインデックス化
+        original_pngs = {}
         if os.path.exists(images_base_path):
-            original_pngs = glob.glob(os.path.join(images_base_path, '*.png'))
+            for png in glob.glob(os.path.join(images_base_path, '*.png')):
+                filename = os.path.basename(png)
+                original_pngs[filename] = png
 
-        # AI処理後PNG（直下）
-        processed_pngs = glob.glob(os.path.join(root_dir, '*.png'))
+        # AI処理後PNGをファイル名でインデックス化
+        processed_pngs = {}
+        for png in glob.glob(os.path.join(root_dir, '*.png')):
+            filename = os.path.basename(png)
+            processed_pngs[filename] = png
 
-        # モデルディレクトリと分析結果
+        # モデルディレクトリと分析結果を詳細にスキャン
+        model_dirs = []
+        import_items = []  # (model_id, image_id, json_path, csv_path, original_png, processed_png, status)
+        import json as json_module
+
         for item in os.listdir(root_dir):
             item_path = os.path.join(root_dir, item)
             if os.path.isdir(item_path) and item != 'images_base':
                 model_dirs.append(item)
-                # analysis_results.jsonをカウント
-                json_files = glob.glob(os.path.join(item_path, '*', 'analysis_results.json'))
-                analysis_files.extend(json_files)
+                model_id = item
+
+                # 画像IDディレクトリをスキャン
+                for image_dir in os.listdir(item_path):
+                    image_dir_path = os.path.join(item_path, image_dir)
+                    if os.path.isdir(image_dir_path):
+                        image_id = image_dir
+                        json_path = os.path.join(image_dir_path, 'analysis_results.json')
+                        csv_path = os.path.join(image_dir_path, 'p6_local_quality_data.csv')
+
+                        # ファイル存在チェック
+                        has_json = os.path.exists(json_path)
+                        has_csv = os.path.exists(csv_path)
+                        has_original = False
+                        has_processed = False
+
+                        # JSONからパスを読み取ってチェック
+                        if has_json:
+                            try:
+                                with open(json_path, 'r', encoding='utf-8') as f:
+                                    json_data = json_module.load(f)
+
+                                # 元画像パスチェック
+                                original_path = json_data.get('original_path', '')
+                                if original_path:
+                                    original_filename = os.path.basename(original_path)
+                                    # images_base内を検索
+                                    if original_filename in original_pngs:
+                                        has_original = True
+                                    # JSONパスそのままでも確認
+                                    elif os.path.exists(original_path):
+                                        has_original = True
+
+                                # AI処理後画像パスチェック
+                                processed_path = json_data.get('image2_path', '')
+                                if processed_path:
+                                    processed_filename = os.path.basename(processed_path)
+                                    # root_dir内を検索
+                                    if processed_filename in processed_pngs:
+                                        has_processed = True
+                                    # JSONパスそのままでも確認
+                                    elif os.path.exists(processed_path):
+                                        has_processed = True
+                            except Exception as e:
+                                pass  # JSONの読み取りに失敗した場合はFalseのまま
+
+                        # ステータス判定
+                        if has_json and has_csv and has_original and has_processed:
+                            status = "OK"
+                        elif not has_json or not has_csv:
+                            status = "ERROR: 分析結果なし"
+                        elif not has_original and not has_processed:
+                            status = "ERROR: PNG両方なし"
+                        elif not has_original:
+                            status = "WARNING: 元画像なし"
+                        elif not has_processed:
+                            status = "WARNING: AI処理後なし"
+                        else:
+                            status = "UNKNOWN"
+
+                        import_items.append({
+                            'model_id': model_id,
+                            'image_id': image_id,
+                            'json': '✓' if has_json else '✗',
+                            'csv': '✓' if has_csv else '✗',
+                            'original_png': '✓' if has_original else '✗',
+                            'processed_png': '✓' if has_processed else '✗',
+                            'status': status
+                        })
+
+        # 事前チェックCSVを保存
+        timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
+        check_csv_path = os.path.join(root_dir, f'import_check_{timestamp}.csv')
+
+        with open(check_csv_path, 'w', newline='', encoding='utf-8') as f:
+            writer = csv.DictWriter(f, fieldnames=['model_id', 'image_id', 'json', 'csv', 'original_png', 'processed_png', 'status'])
+            writer.writeheader()
+            writer.writerows(import_items)
+
+        # 統計を計算
+        ok_count = sum(1 for item in import_items if item['status'] == 'OK')
+        warning_count = sum(1 for item in import_items if item['status'].startswith('WARNING'))
+        error_count = sum(1 for item in import_items if item['status'].startswith('ERROR'))
+
+        # ログに結果を表示
+        self.log_message("=" * 50 + "\n")
+        self.log_message("インポート事前チェック結果\n")
+        self.log_message("=" * 50 + "\n")
+        self.log_message(f"チェック結果:\n")
+        self.log_message(f"  OK: {ok_count}件\n")
+        self.log_message(f"  WARNING: {warning_count}件\n")
+        self.log_message(f"  ERROR: {error_count}件\n")
+        self.log_message(f"  合計: {len(import_items)}件\n")
+        self.log_message(f"ディレクトリ:\n")
+        self.log_message(f"  元画像: {len(original_pngs)}枚\n")
+        self.log_message(f"  AI処理後: {len(processed_pngs)}枚\n")
+        self.log_message(f"  モデル: {len(model_dirs)}個\n")
+        self.log_message(f"チェックCSV: {check_csv_path}\n")
+        self.log_message("=" * 50 + "\n")
 
         # 確認メッセージの作成
-        confirm_msg = f"インポート内容を確認してください:\n\n"
-        confirm_msg += f"【元画像フォルダ】\n"
-        if os.path.exists(images_base_path):
-            confirm_msg += f"  {images_base_path}\n"
-            confirm_msg += f"  PNG: {len(original_pngs)}枚\n\n"
-        else:
-            confirm_msg += f"  ❌ 見つかりません: {images_base_path}\n\n"
+        confirm_msg = f"インポート事前チェック完了:\n\n"
+        confirm_msg += f"【チェック結果】\n"
+        confirm_msg += f"  OK: {ok_count}件\n"
+        confirm_msg += f"  WARNING: {warning_count}件\n"
+        confirm_msg += f"  ERROR: {error_count}件\n"
+        confirm_msg += f"  合計: {len(import_items)}件\n\n"
 
-        confirm_msg += f"【AI処理後画像】\n"
-        confirm_msg += f"  {root_dir}\n"
-        confirm_msg += f"  PNG: {len(processed_pngs)}枚\n\n"
+        confirm_msg += f"【ディレクトリ】\n"
+        confirm_msg += f"  元画像: {len(original_pngs)}枚\n"
+        confirm_msg += f"  AI処理後: {len(processed_pngs)}枚\n"
+        confirm_msg += f"  モデル: {len(model_dirs)}個\n\n"
 
-        confirm_msg += f"【分析結果フォルダ】\n"
-        if model_dirs:
-            for md in model_dirs[:3]:  # 最大3つ表示
-                confirm_msg += f"  - {md}\n"
-            if len(model_dirs) > 3:
-                confirm_msg += f"  ... 他{len(model_dirs)-3}フォルダ\n"
-            confirm_msg += f"  分析結果: {len(analysis_files)}件\n\n"
-        else:
-            confirm_msg += f"  ❌ モデルディレクトリが見つかりません\n\n"
+        confirm_msg += f"【チェックCSV保存先】\n"
+        confirm_msg += f"  {check_csv_path}\n\n"
 
-        # 警告チェック
-        warnings = []
-        if not os.path.exists(images_base_path):
-            warnings.append("⚠️ 元画像フォルダがありません")
-        elif len(original_pngs) == 0:
-            warnings.append("⚠️ 元画像PNGがありません")
-        if len(processed_pngs) == 0:
-            warnings.append("⚠️ AI処理後PNGがありません")
-        if len(analysis_files) == 0:
-            warnings.append("⚠️ 分析結果(JSON)がありません")
+        # エラーがある場合は実行不可
+        if error_count > 0:
+            confirm_msg += f"❌ {error_count}件のエラーがあります。\n"
+            confirm_msg += f"インポートを実行できません。\n"
+            confirm_msg += f"CSVを確認して問題を修正してください。"
+            messagebox.showerror("インポート不可", confirm_msg)
+            self.log_message(f"インポート不可: {error_count}件のエラー\nチェックCSV: {check_csv_path}\n")
+            return
 
-        if warnings:
-            confirm_msg += "【警告】\n"
-            for w in warnings:
-                confirm_msg += f"  {w}\n"
-            confirm_msg += "\n"
+        # 警告がある場合は確認
+        if warning_count > 0:
+            confirm_msg += f"⚠️ {warning_count}件の警告があります。\n"
+            confirm_msg += f"一部のブロック分析がスキップされます。\n\n"
 
         confirm_msg += "インポートを実行しますか？"
 
         result = messagebox.askyesno("インポート確認", confirm_msg)
         if not result:
-            self.log_message("インポートをキャンセルしました。\n")
+            self.log_message(f"インポートをキャンセルしました。\nチェックCSV: {check_csv_path}\n")
             return
+
+        self.log_message(f"事前チェックCSV: {check_csv_path}\n")
 
         self.model.set_parameters({
             'ground_truth_root_dir': root_dir,
