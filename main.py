@@ -1230,17 +1230,52 @@ class App(tk.Tk):
         # エラーがある場合は実行不可
         if error_count > 0:
             confirm_msg += f"❌ {error_count}件のエラーがあります。\n"
-            confirm_msg += f"インポートを実行できません。\n"
-            confirm_msg += f"CSVを確認して問題を修正してください。"
+            confirm_msg += f"インポートを実行できません。\n\n"
+
+            # エラー箇所を表示（最大10件）
+            error_items = [item for item in import_items if item['status'].startswith('ERROR')]
+            confirm_msg += f"【エラー箇所】\n"
+            for i, item in enumerate(error_items[:10]):
+                confirm_msg += f"  {item['image_id']}: {item['status']}\n"
+            if len(error_items) > 10:
+                confirm_msg += f"  ... 他{len(error_items)-10}件\n"
+
+            confirm_msg += f"\nCSVを確認して問題を修正してください。"
             messagebox.showerror("インポート不可", confirm_msg)
-            self.log_message(f"インポート不可: {error_count}件のエラー\nチェックCSV: {check_csv_path}\n")
+
+            # ログにも全エラーを出力
+            self.log_message(f"インポート不可: {error_count}件のエラー\n")
+            self.log_message("エラー箇所:\n")
+            for item in error_items:
+                self.log_message(f"  {item['model_id']}/{item['image_id']}: {item['status']}\n")
+            self.log_message(f"チェックCSV: {check_csv_path}\n")
             return
 
-        # 警告がある場合は確認
+        # 警告がある場合も実行不可
         if warning_count > 0:
             confirm_msg += f"⚠️ {warning_count}件の警告があります。\n"
-            confirm_msg += f"一部のブロック分析がスキップされます。\n\n"
+            confirm_msg += f"インポートを実行できません。\n\n"
 
+            # 警告箇所を表示（最大10件）
+            warning_items = [item for item in import_items if item['status'].startswith('WARNING')]
+            confirm_msg += f"【警告箇所】\n"
+            for i, item in enumerate(warning_items[:10]):
+                confirm_msg += f"  {item['image_id']}: {item['status']}\n"
+            if len(warning_items) > 10:
+                confirm_msg += f"  ... 他{len(warning_items)-10}件\n"
+
+            confirm_msg += f"\nCSVを確認して問題を修正してください。"
+            messagebox.showerror("インポート不可", confirm_msg)
+
+            # ログにも全警告を出力
+            self.log_message(f"インポート不可: {warning_count}件の警告\n")
+            self.log_message("警告箇所:\n")
+            for item in warning_items:
+                self.log_message(f"  {item['model_id']}/{item['image_id']}: {item['status']}\n")
+            self.log_message(f"チェックCSV: {check_csv_path}\n")
+            return
+
+        # 全てOKの場合のみ確認
         confirm_msg += "インポートを実行しますか？"
 
         result = messagebox.askyesno("インポート確認", confirm_msg)
