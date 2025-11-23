@@ -226,18 +226,19 @@ C:/Users/a9515/Desktop/datatest/upscayl_png_high-fidelity-4x_2x/detailed_2025111
 **フォルダ構造**:
 ```
 detailed_20251115_060653/
-├── images_base/              # 元画像
+├── images_base/              # 元画像フォルダ（必須）
 │   ├── 00000001_000.png
 │   ├── 00000002_000.png
 │   └── ...
-├── model_name_1/
-│   ├── image_id_1/
-│   │   ├── processed_image.png
-│   │   ├── analysis.json      # 分析結果JSON
-│   │   └── ...
-│   └── ...
-└── model_name_2/
-    └── ...
+├── model_name_1/             # 分析結果フォルダ
+│   ├── 00000001_000/
+│   │   ├── analysis_results.json
+│   │   └── p6_local_quality_data.csv
+│   └── 00000002_000/
+│       └── ...
+├── 00000001_000.png          # AI処理後画像（直下に配置）
+├── 00000002_000.png
+└── ...
 ```
 
 **設定方法**:

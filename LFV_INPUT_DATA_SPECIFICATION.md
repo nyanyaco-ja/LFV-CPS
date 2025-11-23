@@ -81,21 +81,21 @@ local_ssim ≥ 0.95  （非常に高い構造的類似度）
 
 ```
 detailed_YYYYMMDD_HHMMSS/              # ルートディレクトリ（必須: detailed_で始まる）
-├── images_base/                        # 元画像ディレクトリ（推奨）
+├── images_base/                        # 元画像ディレクトリ（必須）
 │   ├── img001.png
 │   ├── img002.png
 │   └── ...
 ├── model_A/                            # モデルID（処理アルゴリズム名）
 │   ├── img001/                         # 画像ID
 │   │   ├── analysis_results.json       # 必須
-│   │   ├── p6_local_quality_data.csv   # 必須
-│   │   └── img001.png                  # 処理済み画像（推奨）
+│   │   └── p6_local_quality_data.csv   # 必須
 │   └── img002/
 │       ├── analysis_results.json
-│       ├── p6_local_quality_data.csv
-│       └── img002.png
+│       └── p6_local_quality_data.csv
 ├── model_B/
 │   └── ...
+├── img001.png                          # AI処理後画像（直下に配置）
+├── img002.png
 └── ...
 ```
 
@@ -166,30 +166,31 @@ GUIの「グラウンドトゥルースデータインポート」ボタンは�
 
 ```
 detailed_20251120_120000/
-├── images_base/                    ← 元画像を全てここに配置
+├── images_base/                    ← 元画像を全てここに配置（必須）
 │   ├── img001.png
 │   ├── img002.png
 │   └── img003.png
 ├── model_A/
 │   ├── img001/
 │   │   ├── analysis_results.json   ← original_path, image2_path を含む
-│   │   ├── p6_local_quality_data.csv
-│   │   └── img001.png              ← 処理済み画像をここに配置
+│   │   └── p6_local_quality_data.csv
 │   ├── img002/
 │   │   ├── analysis_results.json
-│   │   ├── p6_local_quality_data.csv
-│   │   └── img002.png
+│   │   └── p6_local_quality_data.csv
 │   └── img003/
 │       ├── analysis_results.json
-│       ├── p6_local_quality_data.csv
-│       └── img003.png
-└── model_B/
-    └── ...（同様の構造）
+│       └── p6_local_quality_data.csv
+├── model_B/
+│   └── ...（同様の構造）
+├── img001.png                      ← AI処理後画像（直下に配置）
+├── img002.png
+└── img003.png
 ```
 
 **ポイント**:
 - 元画像は`images_base/`に集約（自動検出される）
-- 処理済み画像は各画像IDディレクトリに配置（確実に見つかる）
+- AI処理後画像はルートディレクトリ直下に配置（自動検出される）
+- 分析結果（JSON/CSV）はモデル/画像IDディレクトリに配置
 - ファイル名を統一（`img001.png`など）
 
 ---

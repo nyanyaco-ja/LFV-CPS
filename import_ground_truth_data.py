@@ -668,11 +668,48 @@ def import_ground_truth_data(root_dir, db_path, original_images_dir=None, proces
             return
 
         current_detailed_dir = root_path
+
+        # images_baseフォルダの存在チェック（厳密な検証）
+        images_base_path = current_detailed_dir / 'images_base'
+        if not images_base_path.exists() or not images_base_path.is_dir():
+            print(f"Error: 元画像フォルダ 'images_base' が見つかりません: {images_base_path}")
+            print(f"正しいディレクトリ構造:")
+            print(f"  {current_detailed_dir.name}/")
+            print(f"    images_base/          <- 元画像フォルダ（必須）")
+            print(f"      00000001_000.png")
+            print(f"    [モデル名]/           <- 分析結果フォルダ")
+            print(f"      [画像ID]/")
+            print(f"        analysis_results.json")
+            print(f"        p6_local_quality_data.csv")
+            print(f"    00000001_000.png      <- AI処理後画像（直下に配置）")
+            return
+
         # Filter only directories, excluding 'images_base'
         model_dirs = [d for d in current_detailed_dir.glob('*') if d.is_dir() and d.name != 'images_base']
         if not model_dirs:
-            print(f"No model directories found in {current_detailed_dir}")
+            print(f"Error: モデルディレクトリが見つかりません: {current_detailed_dir}")
+            print(f"'images_base'以外のサブディレクトリ（AI処理後データ）が必要です。")
             return
+
+        # モデルディレクトリの構造検証
+        valid_model_dirs = []
+        for model_dir in model_dirs:
+            # モデルディレクトリ内に画像IDサブディレクトリがあるか確認
+            image_dirs = [d for d in model_dir.glob('*') if d.is_dir()]
+            if image_dirs:
+                # 少なくとも1つのディレクトリにanalysis_results.jsonがあるか確認
+                has_valid_data = any((d / 'analysis_results.json').exists() for d in image_dirs)
+                if has_valid_data:
+                    valid_model_dirs.append(model_dir)
+                else:
+                    print(f"Warning: {model_dir.name} にanalysis_results.jsonが見つかりません。スキップします。")
+
+        if not valid_model_dirs:
+            print(f"Error: 有効なモデルディレクトリが見つかりません。")
+            print(f"各モデルディレクトリには画像IDサブディレクトリとanalysis_results.jsonが必要です。")
+            return
+
+        model_dirs = valid_model_dirs
 
         for model_dir in model_dirs:
             model_id = model_dir.name

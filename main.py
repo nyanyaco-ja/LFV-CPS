@@ -1076,23 +1076,85 @@ class App(tk.Tk):
     def run_import_ground_truth_data(self):
         root_dir = self.ground_truth_root_dir.get()
 
-        # images_baseフォルダの存在確認
-        if root_dir:
-            images_base_path = os.path.join(root_dir, 'images_base')
-            if not os.path.exists(images_base_path):
-                from tkinter import messagebox
-                result = messagebox.askyesno(
-                    "元画像フォルダが見つかりません",
-                    f"元画像フォルダが見つかりません:\n\n{images_base_path}\n\n"
-                    "元画像フォルダ（images_base）が存在しない場合、\n"
-                    "元画像との比較ができません。\n\n"
-                    "正しい場所に images_base フォルダを配置してください。\n\n"
-                    "このまま続行しますか？\n"
-                    "（「いいえ」を選択して中止することを推奨）"
-                )
-                if not result:
-                    self.log_message("インポートを中止しました。images_baseフォルダを配置してから再実行してください。\n")
-                    return
+        if not root_dir:
+            from tkinter import messagebox
+            messagebox.showerror("エラー", "ルートディレクトリが選択されていません。")
+            return
+
+        from tkinter import messagebox
+        import glob
+
+        # ディレクトリ構造の確認
+        images_base_path = os.path.join(root_dir, 'images_base')
+
+        # 各要素のカウントと確認
+        original_pngs = []
+        processed_pngs = []
+        model_dirs = []
+        analysis_files = []
+
+        # 元画像PNG
+        if os.path.exists(images_base_path):
+            original_pngs = glob.glob(os.path.join(images_base_path, '*.png'))
+
+        # AI処理後PNG（直下）
+        processed_pngs = glob.glob(os.path.join(root_dir, '*.png'))
+
+        # モデルディレクトリと分析結果
+        for item in os.listdir(root_dir):
+            item_path = os.path.join(root_dir, item)
+            if os.path.isdir(item_path) and item != 'images_base':
+                model_dirs.append(item)
+                # analysis_results.jsonをカウント
+                json_files = glob.glob(os.path.join(item_path, '*', 'analysis_results.json'))
+                analysis_files.extend(json_files)
+
+        # 確認メッセージの作成
+        confirm_msg = f"インポート内容を確認してください:\n\n"
+        confirm_msg += f"【元画像フォルダ】\n"
+        if os.path.exists(images_base_path):
+            confirm_msg += f"  {images_base_path}\n"
+            confirm_msg += f"  PNG: {len(original_pngs)}枚\n\n"
+        else:
+            confirm_msg += f"  ❌ 見つかりません: {images_base_path}\n\n"
+
+        confirm_msg += f"【AI処理後画像】\n"
+        confirm_msg += f"  {root_dir}\n"
+        confirm_msg += f"  PNG: {len(processed_pngs)}枚\n\n"
+
+        confirm_msg += f"【分析結果フォルダ】\n"
+        if model_dirs:
+            for md in model_dirs[:3]:  # 最大3つ表示
+                confirm_msg += f"  - {md}\n"
+            if len(model_dirs) > 3:
+                confirm_msg += f"  ... 他{len(model_dirs)-3}フォルダ\n"
+            confirm_msg += f"  分析結果: {len(analysis_files)}件\n\n"
+        else:
+            confirm_msg += f"  ❌ モデルディレクトリが見つかりません\n\n"
+
+        # 警告チェック
+        warnings = []
+        if not os.path.exists(images_base_path):
+            warnings.append("⚠️ 元画像フォルダがありません")
+        elif len(original_pngs) == 0:
+            warnings.append("⚠️ 元画像PNGがありません")
+        if len(processed_pngs) == 0:
+            warnings.append("⚠️ AI処理後PNGがありません")
+        if len(analysis_files) == 0:
+            warnings.append("⚠️ 分析結果(JSON)がありません")
+
+        if warnings:
+            confirm_msg += "【警告】\n"
+            for w in warnings:
+                confirm_msg += f"  {w}\n"
+            confirm_msg += "\n"
+
+        confirm_msg += "インポートを実行しますか？"
+
+        result = messagebox.askyesno("インポート確認", confirm_msg)
+        if not result:
+            self.log_message("インポートをキャンセルしました。\n")
+            return
 
         self.model.set_parameters({
             'ground_truth_root_dir': root_dir,
