@@ -1074,8 +1074,28 @@ class App(tk.Tk):
         self.run_command_in_thread(self.model.run_import_analysis)
 
     def run_import_ground_truth_data(self):
+        root_dir = self.ground_truth_root_dir.get()
+
+        # images_baseフォルダの存在確認
+        if root_dir:
+            images_base_path = os.path.join(root_dir, 'images_base')
+            if not os.path.exists(images_base_path):
+                from tkinter import messagebox
+                result = messagebox.askyesno(
+                    "元画像フォルダが見つかりません",
+                    f"元画像フォルダが見つかりません:\n\n{images_base_path}\n\n"
+                    "元画像フォルダ（images_base）が存在しない場合、\n"
+                    "元画像との比較ができません。\n\n"
+                    "正しい場所に images_base フォルダを配置してください。\n\n"
+                    "このまま続行しますか？\n"
+                    "（「いいえ」を選択して中止することを推奨）"
+                )
+                if not result:
+                    self.log_message("インポートを中止しました。images_baseフォルダを配置してから再実行してください。\n")
+                    return
+
         self.model.set_parameters({
-            'ground_truth_root_dir': self.ground_truth_root_dir.get(),
+            'ground_truth_root_dir': root_dir,
             'ground_truth_db_path': self.ground_truth_db_path.get() # Pass current value for basename
         })
         self.run_command_in_thread(self.model.run_ground_truth_import,
