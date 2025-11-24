@@ -13,6 +13,34 @@ import sqlite3
 import pandas as pd
 import argparse
 import os
+import hashlib
+
+def calculate_sha256(file_path):
+    """ファイルのSHA-256ハッシュ値を計算"""
+    sha256_hash = hashlib.sha256()
+    with open(file_path, "rb") as f:
+        for byte_block in iter(lambda: f.read(4096), b""):
+            sha256_hash.update(byte_block)
+    return sha256_hash.hexdigest()
+
+def save_checksums(output_dir, file_list):
+    """チェックサムファイルを保存"""
+    checksums_path = os.path.join(output_dir, 'checksums.txt')
+    with open(checksums_path, 'w', encoding='utf-8') as f:
+        f.write("SHA-256 Checksums for Data Integrity Verification\n")
+        f.write("=" * 60 + "\n")
+        f.write(f"Generated: {pd.Timestamp.now().strftime('%Y-%m-%d %H:%M:%S')}\n")
+        f.write("=" * 60 + "\n\n")
+
+        for file_path in file_list:
+            if os.path.exists(file_path):
+                filename = os.path.basename(file_path)
+                hash_value = calculate_sha256(file_path)
+                f.write(f"SHA256({filename}) = {hash_value}\n")
+                print(f"✓ SHA256({filename}) = {hash_value}")
+
+    print(f"\n✓ Checksums saved to: {checksums_path}")
+    return checksums_path
 
 def extract_lfv_blocks_from_db(db_path, output_dir,
                                 ssim_threshold=0.95,
@@ -281,6 +309,13 @@ def extract_lfv_blocks_from_db(db_path, output_dir,
 
         pd.DataFrame(summary_data).to_csv(summary_output_path, index=False)
         print(f"✓ LFV summary saved to: {summary_output_path}")
+
+        # Calculate and save SHA-256 checksums for data integrity
+        print(f"\n{'='*60}")
+        print("Calculating SHA-256 checksums for data integrity...")
+        print(f"{'='*60}")
+        output_files = [lfv_output_path, summary_output_path]
+        save_checksums(output_dir, output_files)
 
         print(f"\n{'='*60}")
         print("LFV extraction complete!")

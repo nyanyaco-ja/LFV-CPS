@@ -13,6 +13,34 @@ import sqlite3
 import pandas as pd
 import argparse
 import os
+import hashlib
+
+def calculate_sha256(file_path):
+    """ファイルのSHA-256ハッシュ値を計算"""
+    sha256_hash = hashlib.sha256()
+    with open(file_path, "rb") as f:
+        for byte_block in iter(lambda: f.read(4096), b""):
+            sha256_hash.update(byte_block)
+    return sha256_hash.hexdigest()
+
+def save_checksums(output_dir, file_list):
+    """チェックサムファイルを保存"""
+    checksums_path = os.path.join(output_dir, 'checksums_perfect_ssim.txt')
+    with open(checksums_path, 'w', encoding='utf-8') as f:
+        f.write("SHA-256 Checksums for Data Integrity Verification\n")
+        f.write("=" * 60 + "\n")
+        f.write(f"Generated: {pd.Timestamp.now().strftime('%Y-%m-%d %H:%M:%S')}\n")
+        f.write("=" * 60 + "\n\n")
+
+        for file_path in file_list:
+            if os.path.exists(file_path):
+                filename = os.path.basename(file_path)
+                hash_value = calculate_sha256(file_path)
+                f.write(f"SHA256({filename}) = {hash_value}\n")
+                print(f"✓ SHA256({filename}) = {hash_value}")
+
+    print(f"\n✓ Checksums saved to: {checksums_path}")
+    return checksums_path
 
 def extract_perfect_ssim_blocks_db(db_path, lfv_csv, output_dir):
     """
@@ -351,6 +379,18 @@ def extract_perfect_ssim_blocks_db(db_path, lfv_csv, output_dir):
         pd.DataFrame(summary_data).to_csv(summary_path, index=False)
         print(f"✓ Saved: {summary_path}")
         print()
+
+        # Calculate and save SHA-256 checksums for data integrity
+        print("=" * 80)
+        print("Calculating SHA-256 checksums for data integrity...")
+        print("=" * 80)
+        output_files = [
+            os.path.join(output_dir, 'perfect_ssim_lfv_blocks.csv'),
+            os.path.join(output_dir, 'perfect_ssim_non_lfv_blocks.csv'),
+            os.path.join(output_dir, 'perfect_ssim_summary.csv'),
+            report_path
+        ]
+        save_checksums(output_dir, output_files)
 
         print("=" * 80)
         print("Extraction completed!")
