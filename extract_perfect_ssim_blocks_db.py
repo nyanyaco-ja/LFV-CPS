@@ -42,6 +42,52 @@ def save_checksums(output_dir, file_list):
     print(f"\n✓ Checksums saved to: {checksums_path}")
     return checksums_path
 
+def save_script_manifest(output_dir, script_path):
+    """
+    分析スクリプトのハッシュ値を保存（再現性保証）
+
+    Parameters:
+    -----------
+    output_dir : str
+        出力ディレクトリ
+    script_path : str
+        実行中のスクリプトパス（通常は __file__）
+    """
+    manifest_path = os.path.join(output_dir, 'analysis_script_manifest.txt')
+
+    script_name = os.path.basename(script_path)
+    script_hash = calculate_sha256(script_path)
+
+    print(f"\n{'='*60}")
+    print("Recording analysis script for reproducibility...")
+    print(f"{'='*60}")
+
+    # 既存のマニフェストがあれば読み込む
+    existing_entries = []
+    if os.path.exists(manifest_path):
+        with open(manifest_path, 'r', encoding='utf-8') as f:
+            existing_entries = f.readlines()
+
+    # 新しいエントリを追加
+    with open(manifest_path, 'a', encoding='utf-8') as f:
+        # 初回のみヘッダーを書き込む
+        if not existing_entries:
+            f.write("=" * 80 + "\n")
+            f.write("ANALYSIS SCRIPT MANIFEST\n")
+            f.write("Complete Record of Analysis Scripts for Reproducibility\n")
+            f.write("=" * 80 + "\n\n")
+
+        f.write(f"[{pd.Timestamp.now().strftime('%Y-%m-%d %H:%M:%S')}]\n")
+        f.write(f"Script: {script_name}\n")
+        f.write(f"SHA-256: {script_hash}\n\n")
+
+    print(f"✓ Script: {script_name}")
+    print(f"✓ SHA-256: {script_hash}")
+    print(f"✓ Manifest saved to: {manifest_path}")
+    print(f"{'='*60}\n")
+
+    return manifest_path
+
 def extract_perfect_ssim_blocks_db(db_path, lfv_csv, output_dir):
     """
     SSIM = 1.0のブロックを全て抽出し、LFV/非LFVで分類（SQLiteベース）
@@ -55,6 +101,10 @@ def extract_perfect_ssim_blocks_db(db_path, lfv_csv, output_dir):
     output_dir : str
         出力ディレクトリ
     """
+    # Record analysis script before starting (for reproducibility)
+    os.makedirs(output_dir, exist_ok=True)
+    save_script_manifest(output_dir, __file__)
+
     print("=" * 80)
     print("SSIM = 1.0 (Perfect Match) Block Extraction (SQLite-based)")
     print("=" * 80)

@@ -44,6 +44,7 @@ python extract_lfv_blocks_db.py --db_path ground_truth_analysis.db --output_dir 
 - `lfv_blocks.csv` - LFVブロック詳細
 - `lfv_summary.csv` - LFVサマリー
 - `checksums.txt` - SHA-256チェックサム
+- `analysis_script_manifest.txt` - スクリプトハッシュ記録
 
 ### 3. Perfect SSIM抽出時
 
@@ -57,6 +58,19 @@ python extract_perfect_ssim_blocks_db.py --db_path ground_truth_analysis.db --lf
 - `perfect_ssim_summary.csv` - サマリー
 - `perfect_ssim_comparison_report.md` - 比較レポート
 - `checksums_perfect_ssim.txt` - SHA-256チェックサム
+- `analysis_script_manifest.txt` - スクリプトハッシュ記録
+
+### 4. Delta統計分析時
+
+```bash
+python analyze_delta_statistics.py --db_path ground_truth_analysis.db --ssim_threshold 0.95 --output_dir output
+```
+
+**生成されるファイル:**
+- `delta_thresholds_ssim0.95_YYYYMMDD_HHMMSS.csv` - 推奨閾値
+- `delta_statistics_report_ssim0.95_YYYYMMDD_HHMMSS.txt` - 詳細レポート
+- `checksums_delta_statistics.txt` - SHA-256チェックサム
+- `analysis_script_manifest.txt` - スクリプトハッシュ記録
 
 ## チェックサムファイルの形式
 
@@ -151,6 +165,61 @@ To verify complete reproducibility:
 2. Re-run import with same parameters
 3. Compare resulting database hash
 ```
+
+## 分析スクリプトのハッシュ記録
+
+### 概要
+
+再現性を保証するため、全ての分析スクリプトは実行前に自身のSHA-256ハッシュ値を記録します。
+
+### スクリプトマニフェストファイル（`analysis_script_manifest.txt`）
+
+分析スクリプトを実行すると、出力ディレクトリに `analysis_script_manifest.txt` が自動生成されます。
+このファイルには、実行された全てのスクリプトのハッシュ値とタイムスタンプが記録されます。
+
+**対象スクリプト:**
+- `extract_lfv_blocks_db.py` - LFVブロック抽出
+- `extract_perfect_ssim_blocks_db.py` - Perfect SSIM抽出
+- `analyze_delta_statistics.py` - Delta統計分析
+
+**マニフェストファイルの形式:**
+
+```
+================================================================================
+ANALYSIS SCRIPT MANIFEST
+Complete Record of Analysis Scripts for Reproducibility
+================================================================================
+
+[2025-11-26 14:30:45]
+Script: extract_lfv_blocks_db.py
+SHA-256: a1b2c3d4e5f6789...
+
+[2025-11-26 14:35:12]
+Script: extract_perfect_ssim_blocks_db.py
+SHA-256: 9z8y7x6w5v4u3t2s...
+
+[2025-11-26 14:40:28]
+Script: analyze_delta_statistics.py
+SHA-256: 1a2b3c4d5e6f7g8h...
+```
+
+### 再現性の検証
+
+同じバージョンのスクリプトで分析を再実行すると：
+1. スクリプトのハッシュ値が一致することを確認
+2. 同じ入力データであれば、同じ出力が得られることを検証
+3. 異なるハッシュ値の場合、スクリプトが変更されたことを検出
+
+### 学術的な利用
+
+**論文投稿時:**
+- 分析スクリプトのハッシュ値を記載
+- 使用したスクリプトのバージョンを明示
+- レビュアーが同じ分析を再現可能
+
+**データ共有時:**
+- スクリプトマニフェストを含めて配布
+- 受信者が正しいスクリプトバージョンを使用していることを確認
 
 ## データ完全性の検証
 
