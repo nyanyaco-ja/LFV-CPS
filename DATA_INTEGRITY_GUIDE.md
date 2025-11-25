@@ -24,7 +24,15 @@ python import_ground_truth_data.py --root_dir detailed_xxx --db_path ground_trut
 
 **生成されるファイル:**
 - `ground_truth_analysis.db` - グラウンドトゥルースデータベース
-- `db_checksum.txt` - SHA-256チェックサム
+- `db_checksum.txt` - SHA-256チェックサム（簡易版）
+- `ground_truth_manifest.txt` - **完全なマニフェストファイル（推奨）**
+
+**マニフェストファイルの内容：**
+- データベースのSHA-256ハッシュとメタデータ
+- 全ての元データファイル（PNG、JSON、CSV）のハッシュ値
+- インポート統計情報
+- システム情報とパラメータ
+- 検証手順
 
 ### 2. LFVブロック抽出時
 
@@ -52,6 +60,8 @@ python extract_perfect_ssim_blocks_db.py --db_path ground_truth_analysis.db --lf
 
 ## チェックサムファイルの形式
 
+### 簡易版（`db_checksum.txt`, `checksums.txt`）
+
 ```
 SHA-256 Checksums for Data Integrity Verification
 ============================================================
@@ -60,6 +70,86 @@ Generated: 2025-11-24 12:34:56
 
 SHA256(lfv_blocks.csv) = a1b2c3d4e5f6...
 SHA256(lfv_summary.csv) = 1a2b3c4d5e6f...
+```
+
+### 完全版（`ground_truth_manifest.txt`）
+
+完全なマニフェストファイルには以下の情報が含まれます：
+
+```
+================================================================================
+GROUND TRUTH DATABASE MANIFEST
+Complete Record for Data Integrity and Reproducibility
+================================================================================
+
+Generated: 2025-11-24 12:34:56
+
+================================================================================
+DATABASE FILE
+================================================================================
+
+Filename: ground_truth_analysis.db
+Size: 7,500,000,000 bytes (6.99 GB)
+SHA-256: a1b2c3d4e5f6...
+
+================================================================================
+IMPORT STATISTICS
+================================================================================
+
+Models: 1
+Images: 1817
+Global Records: 1817
+Local Block Records: 1,123,456
+
+================================================================================
+SOURCE DATA FILE HASHES (SHA-256)
+================================================================================
+
+[ORIGINAL IMAGES] Count: 1817
+--------------------------------------------------------------------------------
+1a2b3c4d...  images_base/00000001_000.png
+2b3c4d5e...  images_base/00000002_000.png
+... and 1815 more files
+
+[PROCESSED IMAGES] Count: 1817
+--------------------------------------------------------------------------------
+3c4d5e6f...  00000001_000_LR_bicubic_x0.50.png
+... and 1816 more files
+
+[ANALYSIS JSON FILES] Count: 1817
+[ANALYSIS CSV FILES] Count: 1817
+...
+
+================================================================================
+SYSTEM INFORMATION
+================================================================================
+
+Python Version: 3.11.5
+Platform: Windows 10
+Machine: AMD64
+
+================================================================================
+IMPORT PARAMETERS
+================================================================================
+
+Root Directory: detailed_20251115_060653
+Original Images Dir: Auto-detected
+Processed Images Dir: Auto-detected
+SQLite PRAGMA cache_size: -2000000 (2GB)
+
+================================================================================
+VERIFICATION INSTRUCTIONS
+================================================================================
+
+To verify database integrity:
+1. Calculate SHA-256 hash of ground_truth_analysis.db
+2. Compare with the hash listed in 'DATABASE FILE' section
+3. Use verify_checksums.py for CSV output verification
+
+To verify complete reproducibility:
+1. Verify all source data file hashes match
+2. Re-run import with same parameters
+3. Compare resulting database hash
 ```
 
 ## データ完全性の検証

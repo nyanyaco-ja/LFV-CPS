@@ -49,6 +49,208 @@ def save_db_checksum(db_path):
 
     return checksums_path
 
+def create_db_manifest(db_path, root_dir, original_images_dir, processed_images_dir, import_stats):
+    """
+    完璧なDBマニフェストファイルを作成
+
+    Parameters:
+    -----------
+    db_path : str
+        データベースファイルパス
+    root_dir : str
+        ルートディレクトリ
+    original_images_dir : str
+        元画像ディレクトリ
+    processed_images_dir : str
+        処理後画像ディレクトリ
+    import_stats : dict
+        インポート統計情報
+    """
+    import platform
+    import sys
+    import glob
+
+    if not os.path.exists(db_path):
+        print(f"Warning: DB file not found for manifest creation: {db_path}")
+        return
+
+    db_dir = os.path.dirname(db_path) or '.'
+    db_filename = os.path.basename(db_path)
+    manifest_path = os.path.join(db_dir, 'ground_truth_manifest.txt')
+
+    print(f"\n{'='*80}")
+    print("Creating comprehensive database manifest...")
+    print(f"{'='*80}")
+
+    # DBハッシュとメタデータ
+    db_hash = calculate_sha256(db_path)
+    db_size = os.path.getsize(db_path)
+
+    # 元データファイルのハッシュ収集
+    print("Calculating hashes for source files (this may take a while)...")
+
+    source_files = {
+        'original_images': [],
+        'processed_images': [],
+        'json_files': [],
+        'csv_files': []
+    }
+
+    # 元画像
+    if original_images_dir and os.path.exists(original_images_dir):
+        pngs = sorted(glob.glob(os.path.join(original_images_dir, '*.png')))
+        for i, png in enumerate(pngs):
+            if i % 100 == 0 and i > 0:
+                print(f"  Original images: {i}/{len(pngs)}...")
+            source_files['original_images'].append({
+                'path': os.path.relpath(png, db_dir),
+                'hash': calculate_sha256(png)
+            })
+
+    # 処理後画像
+    if processed_images_dir and os.path.exists(processed_images_dir):
+        pngs = sorted(glob.glob(os.path.join(processed_images_dir, '*.png')))
+        for i, png in enumerate(pngs):
+            if i % 100 == 0 and i > 0:
+                print(f"  Processed images: {i}/{len(pngs)}...")
+            source_files['processed_images'].append({
+                'path': os.path.relpath(png, db_dir),
+                'hash': calculate_sha256(png)
+            })
+
+    # JSON/CSVファイル
+    root_path = Path(root_dir)
+    file_count = 0
+    for model_dir in root_path.glob('*'):
+        if model_dir.is_dir() and model_dir.name != 'images_base':
+            for image_dir in model_dir.glob('*'):
+                if image_dir.is_dir():
+                    json_file = image_dir / 'analysis_results.json'
+                    if json_file.exists():
+                        if file_count % 100 == 0 and file_count > 0:
+                            print(f"  Analysis files: {file_count}...")
+                        source_files['json_files'].append({
+                            'path': os.path.relpath(str(json_file), db_dir),
+                            'hash': calculate_sha256(str(json_file))
+                        })
+                        file_count += 1
+
+                    csv_file = image_dir / 'p6_local_quality_data.csv'
+                    if csv_file.exists():
+                        source_files['csv_files'].append({
+                            'path': os.path.relpath(str(csv_file), db_dir),
+                            'hash': calculate_sha256(str(csv_file))
+                        })
+
+    print(f"Hash calculation complete!")
+
+    # マニフェストファイル作成
+    with open(manifest_path, 'w', encoding='utf-8') as f:
+        f.write("=" * 80 + "\n")
+        f.write("GROUND TRUTH DATABASE MANIFEST\n")
+        f.write("Complete Record for Data Integrity and Reproducibility\n")
+        f.write("=" * 80 + "\n\n")
+
+        f.write(f"Generated: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n\n")
+
+        # === DATABASE FILE ===
+        f.write("=" * 80 + "\n")
+        f.write("DATABASE FILE\n")
+        f.write("=" * 80 + "\n\n")
+        f.write(f"Filename: {db_filename}\n")
+        f.write(f"Size: {db_size:,} bytes ({db_size / (1024**3):.2f} GB)\n")
+        f.write(f"SHA-256: {db_hash}\n\n")
+
+        # === IMPORT STATISTICS ===
+        f.write("=" * 80 + "\n")
+        f.write("IMPORT STATISTICS\n")
+        f.write("=" * 80 + "\n\n")
+        f.write(f"Models: {import_stats.get('model_count', 0)}\n")
+        f.write(f"Images: {import_stats.get('image_count', 0)}\n")
+        f.write(f"Global Records: {import_stats.get('global_records', 0)}\n")
+        f.write(f"Local Block Records: {import_stats.get('local_records', 0)}\n\n")
+
+        # === SOURCE DATA HASHES ===
+        f.write("=" * 80 + "\n")
+        f.write("SOURCE DATA FILE HASHES (SHA-256)\n")
+        f.write("=" * 80 + "\n\n")
+
+        # 元画像
+        f.write(f"[ORIGINAL IMAGES] Count: {len(source_files['original_images'])}\n")
+        f.write("-" * 80 + "\n")
+        for item in source_files['original_images'][:10]:  # 最初の10件を表示
+            f.write(f"{item['hash']}  {item['path']}\n")
+        if len(source_files['original_images']) > 10:
+            f.write(f"... and {len(source_files['original_images']) - 10} more files\n")
+        f.write("\n")
+
+        # 処理後画像
+        f.write(f"[PROCESSED IMAGES] Count: {len(source_files['processed_images'])}\n")
+        f.write("-" * 80 + "\n")
+        for item in source_files['processed_images'][:10]:
+            f.write(f"{item['hash']}  {item['path']}\n")
+        if len(source_files['processed_images']) > 10:
+            f.write(f"... and {len(source_files['processed_images']) - 10} more files\n")
+        f.write("\n")
+
+        # JSON
+        f.write(f"[ANALYSIS JSON FILES] Count: {len(source_files['json_files'])}\n")
+        f.write("-" * 80 + "\n")
+        for item in source_files['json_files'][:10]:
+            f.write(f"{item['hash']}  {item['path']}\n")
+        if len(source_files['json_files']) > 10:
+            f.write(f"... and {len(source_files['json_files']) - 10} more files\n")
+        f.write("\n")
+
+        # CSV
+        f.write(f"[ANALYSIS CSV FILES] Count: {len(source_files['csv_files'])}\n")
+        f.write("-" * 80 + "\n")
+        for item in source_files['csv_files'][:10]:
+            f.write(f"{item['hash']}  {item['path']}\n")
+        if len(source_files['csv_files']) > 10:
+            f.write(f"... and {len(source_files['csv_files']) - 10} more files\n")
+        f.write("\n")
+
+        # === SYSTEM INFORMATION ===
+        f.write("=" * 80 + "\n")
+        f.write("SYSTEM INFORMATION\n")
+        f.write("=" * 80 + "\n\n")
+        f.write(f"Python Version: {sys.version.split()[0]}\n")
+        f.write(f"Platform: {platform.system()} {platform.release()}\n")
+        f.write(f"Machine: {platform.machine()}\n\n")
+
+        # === IMPORT PARAMETERS ===
+        f.write("=" * 80 + "\n")
+        f.write("IMPORT PARAMETERS\n")
+        f.write("=" * 80 + "\n\n")
+        f.write(f"Root Directory: {root_dir}\n")
+        f.write(f"Original Images Dir: {original_images_dir or 'Auto-detected'}\n")
+        f.write(f"Processed Images Dir: {processed_images_dir or 'Auto-detected'}\n")
+        f.write(f"SQLite PRAGMA cache_size: -2000000 (2GB)\n\n")
+
+        # === VERIFICATION INSTRUCTIONS ===
+        f.write("=" * 80 + "\n")
+        f.write("VERIFICATION INSTRUCTIONS\n")
+        f.write("=" * 80 + "\n\n")
+        f.write("To verify database integrity:\n")
+        f.write("1. Calculate SHA-256 hash of ground_truth_analysis.db\n")
+        f.write("2. Compare with the hash listed in 'DATABASE FILE' section\n")
+        f.write("3. Use verify_checksums.py for CSV output verification\n\n")
+        f.write("To verify complete reproducibility:\n")
+        f.write("1. Verify all source data file hashes match\n")
+        f.write("2. Re-run import with same parameters\n")
+        f.write("3. Compare resulting database hash\n\n")
+
+    print(f"✓ Manifest created: {manifest_path}")
+    print(f"  - Database: {db_filename} ({db_size / (1024**3):.2f} GB)")
+    print(f"  - Original images: {len(source_files['original_images'])} files")
+    print(f"  - Processed images: {len(source_files['processed_images'])} files")
+    print(f"  - JSON files: {len(source_files['json_files'])} files")
+    print(f"  - CSV files: {len(source_files['csv_files'])} files")
+    print(f"{'='*80}\n")
+
+    return manifest_path
+
 def create_db_and_tables(db_path):
     """Creates the SQLite database and tables if they don't exist."""
     conn = None
@@ -750,6 +952,14 @@ def import_ground_truth_data(root_dir, db_path, original_images_dir=None, proces
 
         model_dirs = valid_model_dirs
 
+        # 統計情報の収集
+        import_stats = {
+            'model_count': len(model_dirs),
+            'image_count': 0,
+            'global_records': 0,
+            'local_records': 0
+        }
+
         for model_dir in model_dirs:
             model_id = model_dir.name
             # Filter only directories
@@ -775,6 +985,7 @@ def import_ground_truth_data(root_dir, db_path, original_images_dir=None, proces
                 # Insert global metrics first
                 global_metrics_data = parse_json_data(json_data, model_id, image_id)
                 insert_global_metrics(conn, global_metrics_data)
+                import_stats['image_count'] += 1
 
                 # --- Start of Block-level Metric Calculation ---
                 df_local_data = pd.read_csv(csv_file)
@@ -895,8 +1106,19 @@ def import_ground_truth_data(root_dir, db_path, original_images_dir=None, proces
 
         print(f"Data import complete for {root_dir} into {db_path}")
 
+        # Get final statistics from database
+        cursor = conn.cursor()
+        cursor.execute("SELECT COUNT(*) FROM global_comparison_metrics")
+        import_stats['global_records'] = cursor.fetchone()[0]
+
+        cursor.execute("SELECT COUNT(*) FROM local_comparison_metrics")
+        import_stats['local_records'] = cursor.fetchone()[0]
+
         # Calculate and save SHA-256 checksum for database
         save_db_checksum(db_path)
+
+        # Create comprehensive manifest
+        create_db_manifest(db_path, root_dir, original_images_dir, processed_images_dir, import_stats)
 
     except Exception as e:
         print(f"An error occurred during data import: {e}")
