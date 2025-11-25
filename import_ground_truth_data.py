@@ -223,9 +223,15 @@ def create_db_manifest(db_path, root_dir, original_images_dir, processed_images_
         f.write("=" * 80 + "\n")
         f.write("IMPORT PARAMETERS\n")
         f.write("=" * 80 + "\n\n")
-        f.write(f"Root Directory: {root_dir}\n")
-        f.write(f"Original Images Dir: {original_images_dir or 'Auto-detected'}\n")
-        f.write(f"Processed Images Dir: {processed_images_dir or 'Auto-detected'}\n")
+
+        # パスを汎用表記に置き換え（プライバシー保護）
+        root_dir_name = os.path.basename(root_dir) if root_dir else 'N/A'
+        original_dir_name = os.path.basename(original_images_dir) if original_images_dir else 'Auto-detected'
+        processed_dir_name = os.path.basename(processed_images_dir) if processed_images_dir else 'Auto-detected'
+
+        f.write(f"Root Directory: [REDACTED]/{root_dir_name}\n")
+        f.write(f"Original Images Dir: [REDACTED]/{original_dir_name}\n")
+        f.write(f"Processed Images Dir: [REDACTED]/{processed_dir_name}\n")
         f.write(f"SQLite PRAGMA cache_size: -2000000 (2GB)\n\n")
 
         # === VERIFICATION INSTRUCTIONS ===

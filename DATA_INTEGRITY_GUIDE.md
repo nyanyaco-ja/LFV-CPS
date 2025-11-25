@@ -132,9 +132,9 @@ Machine: AMD64
 IMPORT PARAMETERS
 ================================================================================
 
-Root Directory: detailed_20251115_060653
-Original Images Dir: Auto-detected
-Processed Images Dir: Auto-detected
+Root Directory: [REDACTED]/detailed_20251115_060653
+Original Images Dir: [REDACTED]/images_base
+Processed Images Dir: [REDACTED]/detailed_20251115_060653
 SQLite PRAGMA cache_size: -2000000 (2GB)
 
 ================================================================================
