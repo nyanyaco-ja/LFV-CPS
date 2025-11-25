@@ -72,6 +72,24 @@ python analyze_delta_statistics.py --db_path ground_truth_analysis.db --ssim_thr
 - `checksums_delta_statistics.txt` - SHA-256チェックサム
 - `analysis_script_manifest.txt` - スクリプトハッシュ記録
 
+### 5. 破綻モード（Catastrophic Failure）抽出時
+
+```bash
+python extract_catastrophic_blocks_db.py --db_path ground_truth_analysis.db --output_dir output
+```
+
+**生成されるファイル:**
+- `catastrophic_blocks.csv` - 破綻モードブロック詳細（SSIM ≤ 0.01）
+- `catastrophic_summary.csv` - サマリー統計
+- `catastrophic_by_image.csv` - 画像別集計
+- `checksums_catastrophic.txt` - SHA-256チェックサム
+- `analysis_script_manifest.txt` - スクリプトハッシュ記録
+
+**破綻モードの定義:**
+- SSIM ≤ 0.01（構造的類似度が極端に低い）
+- 処理により画像構造が完全に崩壊したブロック
+- LFV（高SSIM+劣化）とは対極の現象
+
 ## チェックサムファイルの形式
 
 ### 簡易版（`db_checksum.txt`, `checksums.txt`）
@@ -180,6 +198,7 @@ To verify complete reproducibility:
 **対象スクリプト:**
 - `extract_lfv_blocks_db.py` - LFVブロック抽出
 - `extract_perfect_ssim_blocks_db.py` - Perfect SSIM抽出
+- `extract_catastrophic_blocks_db.py` - 破綻モードブロック抽出
 - `analyze_delta_statistics.py` - Delta統計分析
 
 **マニフェストファイルの形式:**
