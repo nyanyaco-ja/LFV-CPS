@@ -9,6 +9,45 @@ import cv2
 import numpy as np
 from scipy import ndimage
 from skimage.feature import graycomatrix, graycoprops
+import hashlib
+from datetime import datetime
+
+def calculate_sha256(file_path):
+    """ファイルのSHA-256ハッシュ値を計算"""
+    sha256_hash = hashlib.sha256()
+    with open(file_path, "rb") as f:
+        for byte_block in iter(lambda: f.read(4096), b""):
+            sha256_hash.update(byte_block)
+    return sha256_hash.hexdigest()
+
+def save_db_checksum(db_path):
+    """DBのSHA-256チェックサムを保存"""
+    if not os.path.exists(db_path):
+        print(f"Warning: DB file not found for checksum calculation: {db_path}")
+        return
+
+    db_dir = os.path.dirname(db_path)
+    db_filename = os.path.basename(db_path)
+    checksums_path = os.path.join(db_dir, 'db_checksum.txt')
+
+    print(f"\n{'='*60}")
+    print("Calculating SHA-256 checksum for database...")
+    print(f"{'='*60}")
+
+    hash_value = calculate_sha256(db_path)
+
+    with open(checksums_path, 'w', encoding='utf-8') as f:
+        f.write("SHA-256 Checksum for Database Integrity Verification\n")
+        f.write("=" * 60 + "\n")
+        f.write(f"Generated: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n")
+        f.write("=" * 60 + "\n\n")
+        f.write(f"SHA256({db_filename}) = {hash_value}\n")
+
+    print(f"✓ SHA256({db_filename}) = {hash_value}")
+    print(f"✓ Checksum saved to: {checksums_path}")
+    print(f"{'='*60}\n")
+
+    return checksums_path
 
 def create_db_and_tables(db_path):
     """Creates the SQLite database and tables if they don't exist."""
@@ -853,8 +892,11 @@ def import_ground_truth_data(root_dir, db_path, original_images_dir=None, proces
 
                 # Insert enriched local data
                 insert_local_metrics(conn, df_local_data, model_id, image_id)
-                    
+
         print(f"Data import complete for {root_dir} into {db_path}")
+
+        # Calculate and save SHA-256 checksum for database
+        save_db_checksum(db_path)
 
     except Exception as e:
         print(f"An error occurred during data import: {e}")

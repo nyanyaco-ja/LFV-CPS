@@ -14,9 +14,19 @@ SHA-256（Secure Hash Algorithm 256-bit）は暗号学的ハッシュ関数の�
 
 ## チェックサムファイルの生成
 
-LFV分析結果のCSVファイルを生成すると、自動的にチェックサムファイルが作成されます。
+LFV分析結果のCSVファイルとデータベースファイルを生成すると、自動的にチェックサムファイルが作成されます。
 
-### 1. LFVブロック抽出時
+### 1. Ground Truth DBインポート時
+
+```bash
+python import_ground_truth_data.py --root_dir detailed_xxx --db_path ground_truth_analysis.db
+```
+
+**生成されるファイル:**
+- `ground_truth_analysis.db` - グラウンドトゥルースデータベース
+- `db_checksum.txt` - SHA-256チェックサム
+
+### 2. LFVブロック抽出時
 
 ```bash
 python extract_lfv_blocks_db.py --db_path ground_truth_analysis.db --output_dir output
@@ -27,7 +37,7 @@ python extract_lfv_blocks_db.py --db_path ground_truth_analysis.db --output_dir 
 - `lfv_summary.csv` - LFVサマリー
 - `checksums.txt` - SHA-256チェックサム
 
-### 2. Perfect SSIM抽出時
+### 3. Perfect SSIM抽出時
 
 ```bash
 python extract_perfect_ssim_blocks_db.py --db_path ground_truth_analysis.db --lfv_csv lfv_blocks.csv --output_dir output
