@@ -512,48 +512,32 @@ class AnalysisModel:
         return self._run_command_internal(cmd)
 
     def run_catastrophic_threshold_analysis_model(self):
-        """破綻モード崩壊閾値分析（ROC曲線）を実行"""
+        """破綻モード崩壊閾値分析（ROC曲線・DB直接アクセス）を実行"""
+        if not self.db_path:
+            self.log_message("Error: Database path not set.\n")
+            return 1, []
+
+        db_path = self.db_path
+        if not os.path.exists(db_path):
+            self.log_message(f"Error: Database not found: {db_path}\n")
+            return 1, []
+
+        # Output directory
         if not self.current_ground_truth_output_dir:
-            self.log_message("Error: Ground truth analysis directory not set.\n")
-            return 1, []
+            # デフォルトでDBと同じディレクトリに出力
+            output_dir = os.path.dirname(db_path)
+        else:
+            output_dir = self.current_ground_truth_output_dir
 
-        output_dir = self.current_ground_truth_output_dir
-        catastrophic_csv = os.path.join(output_dir, 'catastrophic_blocks.csv')
-
-        # catastrophic_blocks.csv必須
-        if not os.path.exists(catastrophic_csv):
-            self.log_message(f"Error: catastrophic_blocks.csv not found: {catastrophic_csv}\n")
-            self.log_message("Please run 'Catastrophic Mode Extraction' first.\n")
-            return 1, []
-
-        # all_blocks.csvを探す（spatial_distribution_detailed.csv または lfv_blocks.csv）
-        all_blocks_csv = None
-        candidates = [
-            os.path.join(output_dir, 'spatial_distribution_detailed.csv'),
-            os.path.join(output_dir, 'lfv_blocks.csv')
-        ]
-
-        for candidate in candidates:
-            if os.path.exists(candidate):
-                all_blocks_csv = candidate
-                break
-
-        if not all_blocks_csv:
-            self.log_message(f"Error: All blocks CSV not found.\n")
-            self.log_message(f"Please run 'Spatial Distribution Analysis' with --export_detailed_csv option,\n")
-            self.log_message(f"or provide 'lfv_blocks.csv' in the output directory.\n")
-            return 1, []
-
-        self.log_message(f"Analyzing catastrophic failure thresholds (ROC Curve Analysis)...\n")
-        self.log_message(f"Input files:\n")
-        self.log_message(f"  - Catastrophic blocks: {catastrophic_csv}\n")
-        self.log_message(f"  - All blocks: {all_blocks_csv}\n")
+        self.log_message(f"Analyzing catastrophic failure thresholds (ROC Curve Analysis - DB Direct Access)...\n")
+        self.log_message(f"Input:\n")
+        self.log_message(f"  - Database: {db_path}\n")
         self.log_message(f"  - Output directory: {output_dir}\n")
+        self.log_message(f"Note: Directly querying center blocks from database (fast & memory-efficient)\n")
 
         cmd = [
             sys.executable, 'analyze_catastrophic_thresholds.py',
-            '--catastrophic_csv', catastrophic_csv,
-            '--all_blocks_csv', all_blocks_csv,
+            '--db_path', db_path,
             '--output_dir', output_dir
         ]
 
@@ -967,17 +951,42 @@ class App(tk.Tk):
         self.input_tab.grid_rowconfigure(1, weight=1)
         self.input_tab.grid_rowconfigure(2, weight=1)
 
-        # Ground Truth Analysis Tab Content (This tab remains simple with just a button)
+        # Ground Truth Analysis Tab Content - 2-column layout
+        # Configure grid columns
+        self.ground_truth_tab.grid_columnconfigure(0, weight=1)
+        self.ground_truth_tab.grid_columnconfigure(1, weight=1)
+
+        row = 0
+
+        # === Left Column: Basic Operations & Statistics ===
+        # Import and setup
         self.import_ground_truth_button = tk.Button(self.ground_truth_tab, text="グラウンドトゥルースデータインポート", command=self.run_import_ground_truth_data, width=40, height=2, bg='#C1FFDD')
-        self.import_ground_truth_button.pack(padx=5, pady=5)
+        self.import_ground_truth_button.grid(row=row, column=0, padx=5, pady=5, sticky='ew')
 
+        # === Right Column: LFV & Failure Mode Analysis ===
+        self.extract_lfv_button = tk.Button(self.ground_truth_tab, text="LFV（局所破綻）ブロック抽出", command=self.run_extract_lfv, width=40, height=2, bg='#FFD4D4')
+        self.extract_lfv_button.grid(row=row, column=1, padx=5, pady=5, sticky='ew')
+        row += 1
+
+        # Left: Comparison CSV
         self.create_comparison_csv_button = tk.Button(self.ground_truth_tab, text="比較CSVを生成", command=self.run_create_comparison_csv, width=40, height=2, bg='#C1FFDD')
-        self.create_comparison_csv_button.pack(padx=5, pady=5)
+        self.create_comparison_csv_button.grid(row=row, column=0, padx=5, pady=5, sticky='ew')
 
+        # Right: LFV Visualization
+        self.analyze_lfv_button = tk.Button(self.ground_truth_tab, text="LFV分析結果の可視化とレポート生成", command=self.run_analyze_lfv_results, width=40, height=2, bg='#E3F2FD')
+        self.analyze_lfv_button.grid(row=row, column=1, padx=5, pady=5, sticky='ew')
+        row += 1
+
+        # Left: Export local metrics
         self.export_local_metrics_button = tk.Button(self.ground_truth_tab, text="ローカルメトリクスCSVをエクスポート (オプション)", command=self.run_export_local_metrics, width=40, height=2, bg='#E8E8E8')
-        self.export_local_metrics_button.pack(padx=5, pady=5)
+        self.export_local_metrics_button.grid(row=row, column=0, padx=5, pady=5, sticky='ew')
 
-        # Checkbox for detailed CSV export
+        # Right: Perfect SSIM
+        self.extract_perfect_ssim_button = tk.Button(self.ground_truth_tab, text="SSIM=1.0ブロック完全抽出（究極の証拠）", command=self.run_extract_perfect_ssim, width=40, height=2, bg='#FFF9C4')
+        self.extract_perfect_ssim_button.grid(row=row, column=1, padx=5, pady=5, sticky='ew')
+        row += 1
+
+        # Checkbox for detailed CSV export - spans both columns
         self.export_detailed_csv_checkbox = tk.Checkbutton(
             self.ground_truth_tab,
             text="詳細CSVファイルを生成 (spatial_distribution_detailed.csv ~20GB)\n※チェックなし: 集計結果のみ（推奨・高速・省ディスク）\n※チェックあり: 全ブロック詳細データも生成（デバッグ用）",
@@ -987,42 +996,44 @@ class App(tk.Tk):
             padx=10,
             pady=5
         )
-        self.export_detailed_csv_checkbox.pack(padx=5, pady=5)
+        self.export_detailed_csv_checkbox.grid(row=row, column=0, columnspan=2, padx=5, pady=5, sticky='ew')
+        row += 1
 
+        # Left: Spatial distribution
         self.spatial_distribution_analysis_button = tk.Button(self.ground_truth_tab, text="空間分布分析を実行 (SQLite直接・高速)", command=self.run_spatial_distribution_analysis, width=40, height=2, bg='#C1FFDD')
-        self.spatial_distribution_analysis_button.pack(padx=5, pady=5)
+        self.spatial_distribution_analysis_button.grid(row=row, column=0, padx=5, pady=5, sticky='ew')
 
-        self.calculate_delta_thresholds_button = tk.Button(self.ground_truth_tab, text="Delta閾値計算 (SSIM≥0.95)", command=self.run_calculate_delta_thresholds, width=40, height=2, bg='#B3E5FC')
-        self.calculate_delta_thresholds_button.pack(padx=5, pady=5)
-
-        self.extract_lfv_button = tk.Button(self.ground_truth_tab, text="LFV（局所破綻）ブロック抽出", command=self.run_extract_lfv, width=40, height=2, bg='#FFD4D4')
-        self.extract_lfv_button.pack(padx=5, pady=5)
-
-        self.analyze_boundary_bias_button = tk.Button(self.ground_truth_tab, text="境界バイアス原因分析", command=self.run_analyze_boundary_bias, width=40, height=2, bg='#FFCCBC')
-        self.analyze_boundary_bias_button.pack(padx=5, pady=5)
-
-        self.analyze_lfv_button = tk.Button(self.ground_truth_tab, text="LFV分析結果の可視化とレポート生成", command=self.run_analyze_lfv_results, width=40, height=2, bg='#E3F2FD')
-        self.analyze_lfv_button.pack(padx=5, pady=5)
-
-        self.extract_perfect_ssim_button = tk.Button(self.ground_truth_tab, text="SSIM=1.0ブロック完全抽出（究極の証拠）", command=self.run_extract_perfect_ssim, width=40, height=2, bg='#FFF9C4')
-        self.extract_perfect_ssim_button.pack(padx=5, pady=5)
-
+        # Right: Catastrophic mode
         self.extract_catastrophic_button = tk.Button(self.ground_truth_tab, text="破綻モード抽出（SSIM≤0.01）", command=self.run_extract_catastrophic_blocks, width=40, height=2, bg='#FFCDD2')
-        self.extract_catastrophic_button.pack(padx=5, pady=5)
+        self.extract_catastrophic_button.grid(row=row, column=1, padx=5, pady=5, sticky='ew')
+        row += 1
 
+        # Left: Delta thresholds
+        self.calculate_delta_thresholds_button = tk.Button(self.ground_truth_tab, text="Delta閾値計算 (SSIM≥0.95)", command=self.run_calculate_delta_thresholds, width=40, height=2, bg='#B3E5FC')
+        self.calculate_delta_thresholds_button.grid(row=row, column=0, padx=5, pady=5, sticky='ew')
+
+        # Right: FDC analysis
         self.catastrophic_fdc_button = tk.Button(self.ground_truth_tab, text="破綻モード主要因子分析（FDC）", command=self.run_catastrophic_fdc_analysis, width=40, height=2, bg='#E1D5E7')
-        self.catastrophic_fdc_button.pack(padx=5, pady=5)
+        self.catastrophic_fdc_button.grid(row=row, column=1, padx=5, pady=5, sticky='ew')
+        row += 1
 
+        # Left: Boundary bias
+        self.analyze_boundary_bias_button = tk.Button(self.ground_truth_tab, text="境界バイアス原因分析", command=self.run_analyze_boundary_bias, width=40, height=2, bg='#FFCCBC')
+        self.analyze_boundary_bias_button.grid(row=row, column=0, padx=5, pady=5, sticky='ew')
+
+        # Right: Threshold analysis
         self.catastrophic_threshold_button = tk.Button(self.ground_truth_tab, text="破綻モード崩壊閾値分析（ROC曲線）", command=self.run_catastrophic_threshold_analysis, width=40, height=2, bg='#D1C4E9')
-        self.catastrophic_threshold_button.pack(padx=5, pady=5)
+        self.catastrophic_threshold_button.grid(row=row, column=1, padx=5, pady=5, sticky='ew')
+        row += 1
 
+        # Left: Metrics test
         self.test_metrics_button = tk.Button(self.ground_truth_tab, text="メトリクス計算テスト", command=self.run_test_metrics, width=40, height=2, bg='#FFE5B4')
-        self.test_metrics_button.pack(padx=5, pady=5)
+        self.test_metrics_button.grid(row=row, column=0, padx=5, pady=5, sticky='ew')
 
+        # Right: Hierarchical degradation
         self.hierarchical_degradation_button = tk.Button(self.ground_truth_tab, text="階層的劣化分析を実行（DB版・全6ステップ）", command=self.run_hierarchical_degradation_analysis, width=40, height=2, bg='#E1BEE7')
-        self.hierarchical_degradation_button.pack(padx=5, pady=5)
-
-        self.ground_truth_tab.grid_columnconfigure(0, weight=1) # Allow button to expand
+        self.hierarchical_degradation_button.grid(row=row, column=1, padx=5, pady=5, sticky='ew')
+        row += 1
 
         # Main Analysis Tab Content
         # Core Analysis Steps Group
@@ -1738,34 +1749,27 @@ class App(tk.Tk):
         self.run_command_in_thread(self.model.run_catastrophic_fdc_analysis_model)
 
     def run_catastrophic_threshold_analysis(self):
-        """破綻モード崩壊閾値分析（ROC曲線）を実行（フォルダ自動検出機能付き）"""
-        analysis_dir = self.ground_truth_analysis_dir.get().strip()
+        """破綻モード崩壊閾値分析（ROC曲線・DB直接アクセス）を実行"""
+        # DBパスを取得
+        db_path = self.db_path.get().strip()
 
-        # フォルダが設定されていない場合、最新フォルダを自動検出
-        if not analysis_dir:
-            latest_dir = self.find_latest_ground_truth_analysis_dir()
-            if latest_dir:
-                from tkinter import messagebox
-                response = messagebox.askyesnocancel(
-                    "フォルダ自動検出",
-                    f"以下の最新フォルダが見つかりました:\n\n{latest_dir}\n\nこのフォルダで実行しますか？"
-                )
-                if response is True:
-                    self.ground_truth_analysis_dir.set(latest_dir)
-                    analysis_dir = latest_dir
-                elif response is False:
-                    self.browse_ground_truth_analysis_dir()
-                    return
-                else:
-                    return
-            else:
-                from tkinter import messagebox
-                messagebox.showerror("エラー", "ground_truth_analysis_* フォルダが見つかりません。")
-                return
+        if not db_path:
+            from tkinter import messagebox
+            messagebox.showerror("エラー", "データベースパスが設定されていません。\n'DB Path'を設定してください。")
+            return
+
+        if not os.path.exists(db_path):
+            from tkinter import messagebox
+            messagebox.showerror("エラー", f"データベースが見つかりません:\n{db_path}")
+            return
+
+        # 出力ディレクトリ（オプション、自動検出可能）
+        analysis_dir = self.ground_truth_analysis_dir.get().strip()
 
         # モデルにパラメータを設定
         self.model.set_parameters({
-            'current_ground_truth_output_dir': analysis_dir
+            'db_path': db_path,
+            'current_ground_truth_output_dir': analysis_dir if analysis_dir else os.path.dirname(db_path)
         })
 
         self.run_command_in_thread(self.model.run_catastrophic_threshold_analysis_model)

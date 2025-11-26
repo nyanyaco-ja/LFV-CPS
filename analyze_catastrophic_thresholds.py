@@ -15,6 +15,7 @@ import numpy as np
 import argparse
 import os
 import hashlib
+import sqlite3
 from scipy import stats
 from sklearn.metrics import roc_curve, auc
 import warnings
@@ -142,17 +143,16 @@ def calculate_optimal_threshold(y_true, y_score, factor_name):
         'thresholds': thresholds
     }
 
-def analyze_catastrophic_thresholds(catastrophic_csv, all_blocks_csv, output_dir):
+def analyze_catastrophic_thresholds(db_path, output_dir):
     """
-    破綻トリガー閾値を全因子について分析
+    破綻トリガー閾値を全因子について分析（DB直接読み込み版）
+
+    SQLiteデータベースから直接読み込み、メモリ効率的に分析します。
 
     Parameters:
     -----------
-    catastrophic_csv : str
-        catastrophic_blocks.csv のパス（破綻ブロック）
-    all_blocks_csv : str
-        全ブロックのCSV（または中心ブロックのみ）
-        ※現実的には大量データなので、サンプリングまたはDB直接読み込みを推奨
+    db_path : str
+        ground_truth_analysis.db のパス
     output_dir : str
         出力ディレクトリ
     """
@@ -162,41 +162,46 @@ def analyze_catastrophic_thresholds(catastrophic_csv, all_blocks_csv, output_dir
 
     print("=" * 80)
     print("CATASTROPHIC FAILURE THRESHOLD ANALYSIS")
-    print("Optimal Threshold Calculation for All Delta Factors")
+    print("Optimal Threshold Calculation for All Delta Factors (DB Direct Access)")
     print("=" * 80)
     print()
 
-    # Load catastrophic blocks (破綻群)
-    print(f"Loading catastrophic blocks from: {catastrophic_csv}")
-    df_catastrophic = pd.read_csv(catastrophic_csv)
-
-    # Filter center blocks only
-    df_catastrophic_center = df_catastrophic[df_catastrophic['block_type'] == 'center'].copy()
-    print(f"Total catastrophic blocks: {len(df_catastrophic):,}")
-    print(f"Center catastrophic blocks: {len(df_catastrophic_center):,}")
-    print()
-
-    if len(df_catastrophic_center) == 0:
-        print("Error: No center catastrophic blocks found.")
+    # Connect to database
+    print(f"Connecting to database: {db_path}")
+    if not os.path.exists(db_path):
+        print(f"Error: Database not found: {db_path}")
         return
 
-    # Load all blocks (or sampled blocks)
-    # Note: 実際の運用では、DBから中心ブロックのみを直接読み込むか、
-    # またはサンプリングして比較することを推奨
-    print(f"Loading all blocks from: {all_blocks_csv}")
-    print("Note: For large datasets, consider sampling or DB-direct approach.")
+    conn = sqlite3.connect(db_path)
 
-    # 簡易実装：catastrophic_blocks.csvのみを使用
-    # 破綻群はSSIM≤0.01の中心ブロック、非破綻群はSSIM>0.01の中心ブロック
-    # ※all_blocks_csvが提供されない場合の代替案
-    if not os.path.exists(all_blocks_csv):
-        print(f"Warning: {all_blocks_csv} not found.")
-        print("Using catastrophic_blocks.csv only (limited to catastrophic cases).")
-        print("For complete analysis, provide all center blocks CSV.")
-        df_all = df_catastrophic_center.copy()
-    else:
-        df_all = pd.read_csv(all_blocks_csv)
-        print(f"Total blocks loaded: {len(df_all):,}")
+    # Load center blocks only from database (much faster and memory-efficient)
+    print("Loading center blocks from database...")
+    print("Query: SELECT local_ssim, delta_* FROM local_comparison_metrics WHERE block_type = 'center'")
+    print()
+
+    query = """
+    SELECT
+        lcm.local_ssim,
+        lcm.delta_entropy,
+        lcm.delta_artifact_block,
+        lcm.delta_contrast,
+        lcm.delta_sharpness,
+        lcm.delta_texture,
+        lcm.delta_noise,
+        lcm.delta_edges,
+        lcm.delta_artifact_ringing,
+        lcm.delta_low_freq_ratio,
+        lcm.delta_high_freq_ratio
+    FROM local_comparison_metrics lcm
+    JOIN image_blocks ib ON lcm.image_id = ib.image_id
+    WHERE (lcm.row <= 1 OR lcm.row >= ib.max_row - 1 OR lcm.col <= 1 OR lcm.col >= ib.max_col - 1) = 0
+    """
+
+    df_all = pd.read_sql_query(query, conn)
+    conn.close()
+
+    print(f"Total center blocks loaded: {len(df_all):,}")
+    print()
 
     # Define delta factors
     delta_factors = [
@@ -212,29 +217,20 @@ def analyze_catastrophic_thresholds(catastrophic_csv, all_blocks_csv, output_dir
         'delta_high_freq_ratio'
     ]
 
-    # Filter center blocks and classify
-    if 'block_type' in df_all.columns:
-        df_all_center = df_all[df_all['block_type'] == 'center'].copy()
-    else:
-        df_all_center = df_all.copy()
-
     # Create binary label: 1 = catastrophic (SSIM ≤ 0.01), 0 = non-catastrophic
-    if 'local_ssim' in df_all_center.columns:
-        df_all_center['is_catastrophic'] = (df_all_center['local_ssim'] <= 0.01).astype(int)
-    else:
-        print("Error: 'local_ssim' column not found in all blocks CSV.")
-        return
+    df_all['is_catastrophic'] = (df_all['local_ssim'] <= 0.01).astype(int)
 
-    catastrophic_count = df_all_center['is_catastrophic'].sum()
-    non_catastrophic_count = len(df_all_center) - catastrophic_count
+    catastrophic_count = df_all['is_catastrophic'].sum()
+    non_catastrophic_count = len(df_all) - catastrophic_count
 
-    print(f"\nData Classification:")
+    print(f"Data Classification:")
     print(f"  Catastrophic (SSIM ≤ 0.01): {catastrophic_count:,}")
     print(f"  Non-catastrophic (SSIM > 0.01): {non_catastrophic_count:,}")
     print()
 
     if catastrophic_count == 0 or non_catastrophic_count == 0:
         print("Error: Need both catastrophic and non-catastrophic samples.")
+        print("This typically indicates database query issues.")
         return
 
     # Analyze each factor
@@ -246,7 +242,7 @@ def analyze_catastrophic_thresholds(catastrophic_csv, all_blocks_csv, output_dir
     print()
 
     for factor in delta_factors:
-        if factor not in df_all_center.columns:
+        if factor not in df_all.columns:
             print(f"Warning: {factor} not found in data. Skipping.")
             continue
 
@@ -254,7 +250,7 @@ def analyze_catastrophic_thresholds(catastrophic_csv, all_blocks_csv, output_dir
         print("-" * 80)
 
         # Remove NaN values
-        df_valid = df_all_center[[factor, 'is_catastrophic']].dropna()
+        df_valid = df_all[[factor, 'is_catastrophic']].dropna()
 
         if len(df_valid) == 0:
             print(f"  No valid data for {factor}. Skipping.")
@@ -409,24 +405,21 @@ def analyze_catastrophic_thresholds(catastrophic_csv, all_blocks_csv, output_dir
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Analyze optimal thresholds for catastrophic failure triggers"
+        description="Analyze optimal thresholds for catastrophic failure triggers (DB direct access)"
     )
-    parser.add_argument('--catastrophic_csv', required=True,
-                       help='Path to catastrophic_blocks.csv')
-    parser.add_argument('--all_blocks_csv', required=True,
-                       help='Path to all center blocks CSV (or sampled blocks)')
+    parser.add_argument('--db_path', required=True,
+                       help='Path to ground_truth_analysis.db')
     parser.add_argument('--output_dir', default='.',
                        help='Output directory for analysis results')
 
     args = parser.parse_args()
 
-    if not os.path.exists(args.catastrophic_csv):
-        print(f"Error: File not found: {args.catastrophic_csv}")
+    if not os.path.exists(args.db_path):
+        print(f"Error: Database not found: {args.db_path}")
         return
 
     analyze_catastrophic_thresholds(
-        args.catastrophic_csv,
-        args.all_blocks_csv,
+        args.db_path,
         args.output_dir
     )
 

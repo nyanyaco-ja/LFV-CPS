@@ -132,7 +132,7 @@ FDC_i = |Delta_i| / Σ|Delta_j|
 ### 8. 破綻モード崩壊閾値分析（Threshold Analysis）
 
 ```bash
-python analyze_catastrophic_thresholds.py --catastrophic_csv catastrophic_blocks.csv --all_blocks_csv all_blocks.csv --output_dir output
+python analyze_catastrophic_thresholds.py --db_path ground_truth_analysis.db --output_dir output
 ```
 
 **生成されるファイル:**
@@ -142,6 +142,8 @@ python analyze_catastrophic_thresholds.py --catastrophic_csv catastrophic_blocks
 - `analysis_script_manifest.txt` - スクリプトハッシュ記録
 
 **分析内容:**
+- **DB直接アクセス**: 約20GBのCSV生成不要、メモリ効率的
+- **中心ブロックのみ**: 境界効果を除外した純粋な処理失敗を分析
 - **ROC曲線分析**: 全10因子の最適閾値を計算
 - **Youden Index**: 感度 + 特異度 - 1 による最適化
 - **統計的検定**: Mann-Whitney U検定（p値）
@@ -152,6 +154,11 @@ python analyze_catastrophic_thresholds.py --catastrophic_csv catastrophic_blocks
 - ΔSharpness等の具体的な崩壊閾値を提示
 - 処理パラメータ最適化の指針
 - 破綻予測の判定基準
+
+**メリット:**
+- 20GBの`spatial_distribution_detailed.csv`生成不要
+- メモリ使用量を大幅削減
+- 実行時間が数分→数秒に短縮
 
 ## チェックサムファイルの形式
 
