@@ -483,6 +483,34 @@ class AnalysisModel:
 
         return self._run_command_internal(cmd)
 
+    def run_catastrophic_fdc_analysis_model(self):
+        """破綻モード主要因子分析（FDC）を実行"""
+        if not self.current_ground_truth_output_dir:
+            self.log_message("Error: Ground truth analysis directory not set.\n")
+            return 1, []
+
+        output_dir = self.current_ground_truth_output_dir
+        catastrophic_csv = os.path.join(output_dir, 'catastrophic_blocks.csv')
+
+        # catastrophic_blocks.csv必須
+        if not os.path.exists(catastrophic_csv):
+            self.log_message(f"Error: catastrophic_blocks.csv not found: {catastrophic_csv}\n")
+            self.log_message("Please run 'Catastrophic Mode Extraction' first.\n")
+            return 1, []
+
+        self.log_message(f"Analyzing catastrophic failure factors (FDC: Failure Dominance Coefficient)...\n")
+        self.log_message(f"Input files:\n")
+        self.log_message(f"  - Catastrophic blocks: {catastrophic_csv}\n")
+        self.log_message(f"  - Output directory: {output_dir}\n")
+
+        cmd = [
+            sys.executable, 'analyze_catastrophic_failure_factors.py',
+            '--catastrophic_csv', catastrophic_csv,
+            '--output_dir', output_dir
+        ]
+
+        return self._run_command_internal(cmd)
+
     def run_test_metrics_model(self):
         """メトリクス計算関数のテストを実行"""
         self.log_message("=" * 60 + "\n")
@@ -933,6 +961,9 @@ class App(tk.Tk):
 
         self.extract_catastrophic_button = tk.Button(self.ground_truth_tab, text="破綻モード抽出（SSIM≤0.01）", command=self.run_extract_catastrophic_blocks, width=40, height=2, bg='#FFCDD2')
         self.extract_catastrophic_button.pack(padx=5, pady=5)
+
+        self.catastrophic_fdc_button = tk.Button(self.ground_truth_tab, text="破綻モード主要因子分析（FDC）", command=self.run_catastrophic_fdc_analysis, width=40, height=2, bg='#E1D5E7')
+        self.catastrophic_fdc_button.pack(padx=5, pady=5)
 
         self.test_metrics_button = tk.Button(self.ground_truth_tab, text="メトリクス計算テスト", command=self.run_test_metrics, width=40, height=2, bg='#FFE5B4')
         self.test_metrics_button.pack(padx=5, pady=5)
@@ -1621,6 +1652,39 @@ class App(tk.Tk):
         })
 
         self.run_command_in_thread(self.model.run_extract_catastrophic_blocks_model)
+
+    def run_catastrophic_fdc_analysis(self):
+        """破綻モード主要因子分析（FDC）を実行（フォルダ自動検出機能付き）"""
+        analysis_dir = self.ground_truth_analysis_dir.get().strip()
+
+        # フォルダが設定されていない場合、最新フォルダを自動検出
+        if not analysis_dir:
+            latest_dir = self.find_latest_ground_truth_analysis_dir()
+            if latest_dir:
+                from tkinter import messagebox
+                response = messagebox.askyesnocancel(
+                    "フォルダ自動検出",
+                    f"以下の最新フォルダが見つかりました:\n\n{latest_dir}\n\nこのフォルダで実行しますか？"
+                )
+                if response is True:
+                    self.ground_truth_analysis_dir.set(latest_dir)
+                    analysis_dir = latest_dir
+                elif response is False:
+                    self.browse_ground_truth_analysis_dir()
+                    return
+                else:
+                    return
+            else:
+                from tkinter import messagebox
+                messagebox.showerror("エラー", "ground_truth_analysis_* フォルダが見つかりません。")
+                return
+
+        # モデルにパラメータを設定
+        self.model.set_parameters({
+            'current_ground_truth_output_dir': analysis_dir
+        })
+
+        self.run_command_in_thread(self.model.run_catastrophic_fdc_analysis_model)
 
     def run_test_metrics(self):
         self.run_command_in_thread(self.model.run_test_metrics_model)
