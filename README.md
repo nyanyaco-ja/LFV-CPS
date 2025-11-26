@@ -1,162 +1,365 @@
-# LFV-CPS (LFV Causality Identification and Universality Verification System)
+# LFV-CPS: Local Failure Verification - Causality & Proof System
 
-This system aims to identify specific factors (X) related to AI-generated images through multiple regression analysis and to prove the existence of AI forgery by testing for spatial bias in Min SSIM values.
+**A comprehensive system for detecting and analyzing local quality failures in AI-generated images through multi-scale block-wise analysis.**
 
-## Setup
+> **日本語版:** [Readme_jp.txt](Readme_jp.txt) | **English Translation:** [Readme_en_translated.txt](Readme_en_translated.txt)
 
-1.  Activate the virtual environment:
-    ```shell
-    .\venv\Scripts\activate
-    ```
+## Overview
 
-2.  Install the required libraries:
-    ```shell
-    pip install -r requirements.txt
-    ```
+LFV-CPS identifies the **Local Failure Verification (LFV) paradox**: blocks with high structural similarity (SSIM) but significant perceptual degradation. This system provides:
 
-## Mermaid Diagram Generation (Node.js Dependency)
+- **Ground Truth Database**: SQLite-based storage for 7GB+ of analysis data
+- **Multi-scale Analysis**: 8×8 pixel block-level metrics with spatial distribution
+- **Catastrophic Failure Detection**: SSIM ≤ 0.01 collapse mode analysis
+- **Statistical Proof**: ROC curves, FDC analysis, boundary bias verification
+- **Data Integrity**: SHA-256 checksums for reproducibility
 
-This project uses Mermaid diagrams to visualize analysis results. To render these diagrams into image files (e.g., PNG), Node.js and the `mermaid-cli` tool are required.
+---
 
-### Prerequisites
+## Key Features
 
-*   **Node.js and npm**: Ensure Node.js (which includes npm) is installed on your system.
-    *   Download from [Node.js Official Website](https://nodejs.org/).
+### 1. LFV Detection
+- High SSIM (≥0.95) + Degradation (Δartifact, Δnoise, etc.)
+- Boundary vs Center spatial distribution
+- Perfect SSIM (=1.0) paradox analysis
 
-### Setup
+### 2. Catastrophic Failure Analysis
+- SSIM ≤ 0.01 extreme failures
+- Failure Dominance Coefficient (FDC)
+- ROC curve threshold optimization
+- Engineering proof for collapse triggers
 
-1.  **Install Node.js Dependencies (Project-Local)**:
-    Navigate to the project root directory in your terminal and run the following commands to initialize a Node.js project and install `mermaid-cli` locally:
-    ```bash
-    npm init -y
-    npm install @mermaid-js/mermaid-cli
-    ```
+### 3. Data Integrity
+- SHA-256 checksums for all outputs
+- Script hash recording for reproducibility
+- Complete manifest with source file hashes
+- Verification tools included
 
-### Usage
+### 4. Dual Interface
+- **CLI**: Complete workflow with all analysis scripts
+- **GUI**: User-friendly Tkinter interface (`main.py`)
 
-To convert a Mermaid Markdown file (e.g., `spatial_factor_map.md`) into a high-resolution PNG image, use the locally installed `mmdc` command via `npx`:
+---
+
+## Quick Start
+
+### Installation
 
 ```bash
-npx mmdc -i spatial_factor_map.md -o spatial_factor_map_high_res_vertical_final.png -t neutral --width 1200 --height 1600 --scale 2
+# Clone repository
+git clone https://github.com/nyanyaco-ja/LFV-CPS.git
+cd LFV-CPS
+
+# Create virtual environment
+python -m venv venv
+
+# Activate virtual environment
+.\venv\Scripts\activate  # Windows
+source venv/bin/activate  # Linux/Mac
+
+# Install dependencies
+pip install -r requirements.txt
 ```
 
-*   `-i spatial_factor_map.md`: Input Markdown file containing Mermaid code.
-*   `-o spatial_factor_map_high_res_vertical_final.png`: Output PNG image file name.
-*   `--scale 2`: Option to generate a high-resolution image.
+### Basic Workflow (CLI)
 
-## Usage
+```bash
+# 1. Import ground truth data
+python import_ground_truth_data.py \
+  --root_dir detailed_20251115_060653 \
+  --images_base_dir images_base \
+  --db_path ground_truth_analysis.db
 
-### GUI
+# 2. Calculate delta thresholds
+python analyze_delta_statistics.py \
+  --db_path ground_truth_analysis.db \
+  --ssim_threshold 0.95 \
+  --output_dir output
 
-Run the main application:
-```shell
+# 3. Extract LFV blocks
+python extract_lfv_blocks_db.py \
+  --db_path ground_truth_analysis.db \
+  --output_dir output \
+  --ssim_threshold 0.95 \
+  --artifact_threshold 0.05
+
+# 4. Catastrophic failure analysis
+python extract_catastrophic_blocks_db.py \
+  --db_path ground_truth_analysis.db \
+  --output_dir output
+
+python analyze_catastrophic_thresholds.py \
+  --db_path ground_truth_analysis.db \
+  --output_dir output
+
+# 5. Verify data integrity
+python verify_checksums.py --checksums_file output/checksums.txt
+```
+
+### GUI Interface
+
+```bash
 python main.py
 ```
 
-### CLI
+The GUI provides:
+- 2-column layout for Ground Truth analysis
+- One-click execution of all analysis steps
+- Auto-detection of latest analysis folders
+- Real-time log output
 
-(Usage instructions will be added later)
+---
 
-## Analysis Results Files
+## Documentation
 
-After running the analysis pipeline (via the GUI's "Analyze" button or the CLI's `analyze` command), several CSV files are generated in the project root directory. These files provide a comprehensive summary and detailed statistical results of the AI forgery analysis.
+### Core Guides
+- **[CLI_ANALYSIS_GUIDE.md](CLI_ANALYSIS_GUIDE.md)** - Complete CLI workflow and commands
+- **[DATA_INTEGRITY_GUIDE.md](DATA_INTEGRITY_GUIDE.md)** - SHA-256 checksums and verification
+- **[GROUND_TRUTH_ANALYSIS_GUIDE.md](GROUND_TRUTH_ANALYSIS_GUIDE.md)** - Detailed methodology
 
-### `LFV_Proof_Summary.csv`
+### Data Specifications
+- **[LFV_INPUT_DATA_SPECIFICATION.md](LFV_INPUT_DATA_SPECIFICATION.md)** - Required data format
+- **[LFV_THRESHOLD_RATIONALE.md](LFV_THRESHOLD_RATIONALE.md)** - Threshold justification
 
-This file provides a high-level overview of the analysis results, including key R-squared values and Chi-squared statistics. It serves as a quick summary of the main findings.
+### Analysis Methods
+- **[ANALYSIS_METHODS.md](ANALYSIS_METHODS.md)** - Statistical methods overview
+- **[gui_operation_guide.md](gui_operation_guide.md)** - GUI usage instructions
 
-*   **`Z_linear_r_squared`**: R-squared value for the linear regression model explaining `Z_Shallow_Pct`.
-*   **`Z_linear_adj_r_squared`**: Adjusted R-squared value for the linear regression model explaining `Z_Shallow_Pct`.
-*   **`Z_nonlinear_r_squared`**: R-squared value for the non-linear regression model explaining `Z_Shallow_Pct`.
-*   **`Z_nonlinear_adj_r_squared`**: Adjusted R-squared value for the non-linear regression model explaining `Z_Shallow_Pct`.
-*   **`spatial_bias_chi2`**: Chi-squared statistic from the spatial bias test.
-*   **`spatial_bias_p_value`**: P-value from the spatial bias test.
-*   **`spatial_linear_r_squared`**: R-squared value for the linear regression model explaining `Distance from center`.
-*   **`spatial_linear_adj_r_squared`**: Adjusted R-squared value for the linear regression model explaining `Distance from center`.
-*   **`spatial_nonlinear_r_squared`**: R-squared value for the non-linear regression model explaining `Distance from center`.
-*   **`spatial_nonlinear_adj_r_squared`**: Adjusted R-squared value for the non-linear regression model explaining `Distance from center`.
+---
 
-### Detailed Regression Results Files
+## Project Structure
 
-These files provide the full statistical output for each regression model, suitable for academic reporting and detailed examination of each factor's influence. Each file contains:
+```
+LFV-CPS/
+├── main.py                                    # GUI application
+├── import_ground_truth_data.py                # Database import
+├── extract_lfv_blocks_db.py                   # LFV detection
+├── extract_perfect_ssim_blocks_db.py          # Perfect SSIM analysis
+├── extract_catastrophic_blocks_db.py          # Catastrophic failure extraction
+├── analyze_catastrophic_failure_factors.py    # FDC analysis
+├── analyze_catastrophic_thresholds.py         # ROC threshold analysis
+├── analyze_spatial_distribution_db.py         # Spatial distribution
+├── analyze_delta_statistics.py                # Delta threshold calculation
+├── analyze_boundary_bias_causes.py            # Boundary bias analysis
+├── verify_checksums.py                        # Data integrity verification
+├── requirements.txt                           # Python dependencies
+├── .gitignore                                 # Git ignore rules
+├── README.md                                  # This file
+├── CLI_ANALYSIS_GUIDE.md                      # CLI workflow guide
+├── DATA_INTEGRITY_GUIDE.md                    # Integrity verification guide
+└── docs_archive/                              # Old documentation (not tracked)
+```
 
-*   **Factor Name**: The independent variable (e.g., `lpips`, `sharpness`, `const` for the intercept, and `_sq` for quadratic terms).
-*   **`Coefficient`**: The estimated effect of the factor on the dependent variable.
-*   **`Std_Error`**: The standard error of the coefficient, indicating its precision.
-*   **`t_value`**: The t-statistic, used to test the significance of the coefficient.
-*   **`p_value`**: The p-value associated with the t-statistic. A low p-value (typically < 0.05) indicates statistical significance.
-*   **`[0.025`, `0.975]`**: The 95% confidence interval for the coefficient.
+---
 
-#### `Z_linear_regression_details.csv`
-*   **Dependent Variable**: `Z_Shallow_Pct` (percentage of image blocks with SSIM < 0.75).
-*   **Model**: Linear regression.
-*   **Purpose**: Shows how each global image quality factor linearly influences the overall amount of quality degradation in an image.
+## Analysis Pipeline
 
-#### `Z_nonlinear_regression_details.csv`
-*   **Dependent Variable**: `Z_Shallow_Pct`.
-*   **Model**: Non-linear regression (includes quadratic terms for independent variables).
-*   **Purpose**: Shows how each global image quality factor, including its squared term, non-linearly influences the overall amount of quality degradation. This helps detect if the effect of a factor changes at different levels.
+```mermaid
+graph LR
+    A[Original Images] --> B[Processed Images]
+    A --> C[import_ground_truth_data.py]
+    B --> C
+    C --> D[ground_truth_analysis.db]
 
-#### `spatial_linear_regression_details.csv`
-*   **Dependent Variable**: `Distance from center` of the worst artifact (`X1`).
-*   **Model**: Linear regression.
-*   **Purpose**: Shows how each global image quality factor linearly influences *where* the worst artifact appears in the image (closer to center vs. further to edge).
+    D --> E1[extract_lfv_blocks_db.py]
+    D --> E2[extract_perfect_ssim_blocks_db.py]
+    D --> E3[extract_catastrophic_blocks_db.py]
+    D --> E4[analyze_spatial_distribution_db.py]
+    D --> E5[analyze_delta_statistics.py]
 
-#### `spatial_nonlinear_regression_details.csv`
-*   **Dependent Variable**: `Distance from center` of the worst artifact (`X1`).
-*   **Model**: Non-linear regression (includes quadratic terms).
-*   **Purpose**: Shows how each global image quality factor, including its squared term, non-linearly influences *where* the worst artifact appears. This can reveal more complex spatial patterns.
+    E3 --> F1[analyze_catastrophic_failure_factors.py]
+    E3 --> F2[analyze_catastrophic_thresholds.py]
+    E1 --> F3[analyze_boundary_bias_causes.py]
 
-## Running on Windows (PowerShell)
+    E1 --> G[verify_checksums.py]
+    E2 --> G
+    E3 --> G
+    F1 --> G
+    F2 --> G
+```
 
-If you are using PowerShell on Windows, the virtual environment activation command is slightly different, and you might need to adjust the execution policy.
+---
 
-1.  **Open PowerShell and navigate to the project directory:**
-    ```powershell
-    cd C:\Projects\LFV-CPS
-    # (Adjust the path above if your project is located elsewhere)
-    ```
+## Key Concepts
 
-2.  **Temporarily change the Execution Policy (if needed):**
-    This allows PowerShell to run local scripts. This change is only for the current PowerShell session.
-    ```powershell
-    Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope Process
-    ```
+### LFV Paradox
+Blocks with **high structural similarity (SSIM ≥ 0.95)** but **significant perceptual degradation**:
+- Increased artifacts
+- Increased noise
+- Decreased texture
+- Decreased sharpness
+- Decreased edge clarity
 
-3.  **Activate the virtual environment:**
-    ```powershell
-    .\venv\Scripts\Activate.ps1
-    ```
-    You should see `(venv)` appear at the beginning of your PowerShell prompt, indicating the virtual environment is active.
+### Boundary Definition (2-block margin)
+- **Boundary blocks**: First/last 2 layers (16 pixels)
+  - `row ∈ {0, 1, 126, 127}`
+  - `col ∈ {0, 1, 126, 127}`
+- **Center blocks**: All other blocks
+  - Pure processing failures (no boundary effects)
 
-4.  **Run the GUI application:**
-    ```powershell
-    python main.py
-    ```
+### Catastrophic Failure
+Extreme processing failures with **SSIM ≤ 0.01**:
+- Complete structural collapse
+- Dominated by ΔSharpness (98% in typical datasets)
+- Predictable via ROC curve thresholds
 
-This will launch the LFV-CPS GUI application.
+### Failure Dominance Coefficient (FDC)
+```
+FDC_i = |Δ_i| / Σ|Δ_j|
+```
+Quantifies which delta factor dominates failures (range: 0-1).
 
-## Setup on a New PC
+---
 
-To run this application on a new PC, follow these steps for initial setup:
+## Requirements
 
-1.  **Install Python 3:**
-    Ensure Python 3 is installed on the new PC. You can download it from [python.org](https://www.python.org/).
+- Python 3.8+
+- 8GB+ RAM (recommended)
+- 10GB+ free disk space
+- SSD recommended for database operations
 
-2.  **Copy the Project:**
-    Copy the entire `LFV-CPS` project folder to your desired location on the new PC.
+### Key Dependencies
+- pandas
+- numpy
+- scikit-learn
+- scipy
+- Pillow
+- opencv-python
+- tkinter (for GUI)
 
-3.  **Recreate Virtual Environment and Install Dependencies (One-time setup):**
-    Open a Command Prompt or PowerShell, navigate to the `LFV-CPS` project folder, and run the following commands:
-    ```cmd
-    REM 1. Create a new virtual environment
-    python -m venv venv
+---
 
-    REM 2. Activate the virtual environment
-    call venv\Scripts\activate.bat
+## Output Files
 
-    REM 3. Install required libraries
-    pip install -r requirements.txt
-    ```
+All analysis scripts generate:
+- **CSV files**: Analysis results
+- **Checksums**: SHA-256 for data integrity
+- **Script manifest**: Hash of analysis script
+- **Reports**: Markdown summaries (where applicable)
 
-After this one-time setup, you can simply double-click `run_app.bat` to launch the application.
+Example output structure:
+```
+output/
+├── lfv_blocks.csv
+├── lfv_summary.csv
+├── catastrophic_blocks.csv
+├── catastrophic_fdc_summary.csv
+├── catastrophic_thresholds_summary.csv
+├── checksums*.txt
+└── analysis_script_manifest.txt
+```
+
+---
+
+## Data Integrity
+
+All outputs include SHA-256 checksums for verification:
+
+```bash
+python verify_checksums.py --checksums_file output/checksums.txt
+```
+
+Output:
+```
+✓ lfv_blocks.csv: OK
+✓ lfv_summary.csv: OK
+✓ All files verified successfully!
+```
+
+See [DATA_INTEGRITY_GUIDE.md](DATA_INTEGRITY_GUIDE.md) for details.
+
+---
+
+## Performance
+
+### Database Import
+- 1817 images: ~10-30 minutes
+- Output: ~7GB database + manifest
+
+### Analysis Scripts
+- LFV extraction: ~2-10 minutes
+- Catastrophic analysis: ~1-3 minutes
+- ROC threshold analysis: ~10-30 seconds (DB direct access)
+- Spatial distribution: ~2-5 minutes (summary only)
+
+---
+
+## Citation
+
+If you use this system in your research, please cite:
+
+```bibtex
+@software{lfv_cps_2025,
+  title={LFV-CPS: Local Failure Verification - Causality \& Proof System},
+  author={mohumohu neco},
+  year={2025},
+  url={https://github.com/nyanyaco-ja/LFV-CPS},
+  license={CC BY-NC 4.0}
+}
+```
+
+**Attribution Example:**
+"Based on LFV-CPS by mohumohu neco (https://github.com/nyanyaco-ja/LFV-CPS), licensed under CC BY-NC 4.0"
+
+---
+
+## License
+
+[![License: CC BY-NC 4.0](https://img.shields.io/badge/License-CC%20BY--NC%204.0-lightgrey.svg)](https://creativecommons.org/licenses/by-nc/4.0/)
+
+**CC BY-NC 4.0 (Creative Commons Attribution-NonCommercial 4.0 International)**
+
+This project is licensed under CC BY-NC 4.0. See [LICENSE](LICENSE) file for details.
+
+### ✅ Free for Non-Commercial Use
+- Academic research and publications
+- Educational purposes
+- Personal projects
+- Open-source contributions
+
+### ❌ Commercial Use Requires License
+- Corporate/Enterprise use
+- Manufacturing QA systems
+- Commercial services (SaaS, consulting)
+- Internal business operations
+- Industry-academia collaborations by for-profit companies
+
+**Commercial Licensing Contact:** s.shiny.n.works@gmail.com
+
+**Full License Details:**
+- English: [LICENSE](LICENSE)
+- Japanese: [Readme_jp.txt](Readme_jp.txt)
+- English Translation: [Readme_en_translated.txt](Readme_en_translated.txt)
+
+---
+
+## Contributing
+
+Contributions are welcome! Please:
+1. Fork the repository
+2. Create a feature branch
+3. Commit with descriptive messages
+4. Submit a pull request
+
+---
+
+## Support
+
+For questions or issues:
+- Open an issue on GitHub
+- Refer to documentation in `/docs` directory
+- Check [CLI_ANALYSIS_GUIDE.md](CLI_ANALYSIS_GUIDE.md) for command examples
+
+---
+
+## Acknowledgments
+
+**Copyright © 2025 mohumohu neco**
+
+This system is developed for rigorous analysis of AI-generated image quality with focus on:
+- Reproducibility (SHA-256 checksums)
+- Statistical rigor (ROC curves, Mann-Whitney U tests)
+- Engineering proof (FDC, threshold analysis)
+- Academic transparency (complete source file manifests)
+
+**Repository:** https://github.com/nyanyaco-ja/LFV-CPS

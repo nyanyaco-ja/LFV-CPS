@@ -1,0 +1,113 @@
+Creative Commons Attribution-NonCommercial 4.0 International License
+
+Copyright (c) 2025 mohumohu neco
+
+This work is licensed under the Creative Commons Attribution-NonCommercial 4.0 International License.
+
+To view a copy of this license, visit:
+http://creativecommons.org/licenses/by-nc/4.0/
+
+or send a letter to:
+Creative Commons, PO Box 1866, Mountain View, CA 94042, USA.
+
+---
+
+## You are free to:
+
+- **Share** — copy and redistribute the material in any medium or format
+- **Adapt** — remix, transform, and build upon the material
+
+The licensor cannot revoke these freedoms as long as you follow the license terms.
+
+---
+
+## Under the following terms:
+
+- **Attribution** — You must give appropriate credit, provide a link to the license, and indicate if changes were made. You may do so in any reasonable manner, but not in any way that suggests the licensor endorses you or your use.
+
+- **NonCommercial** — You may not use the material for commercial purposes. For commercial licensing inquiries, please contact: s.shiny.n.works@gmail.com
+
+- **No additional restrictions** — You may not apply legal terms or technological measures that legally restrict others from doing anything the license permits.
+
+---
+
+## Notices:
+
+You do not have to comply with the license for elements of the material in the public domain or where your use is permitted by an applicable exception or limitation.
+
+No warranties are given. The license may not give you all of the permissions necessary for your intended use. For example, other rights such as publicity, privacy, or moral rights may limit how you use the material.
+
+---
+
+## Usage Terms Clarification:
+
+### FREE USE (No license fee required):
+The following users may use this software for FREE under CC BY-NC 4.0:
+
+✅ **Academic institutions** (universities, research laboratories)
+✅ **Individual researchers** (personal research projects)
+✅ **Educational purposes** (teaching, learning, coursework)
+✅ **Non-profit organizations** (NPO, NGO)
+✅ **Government research institutions**
+✅ **Open-source project contributions**
+
+### COMMERCIAL LICENSE REQUIRED:
+The following uses require a commercial license:
+
+❌ **Corporate/Enterprise use** (for-profit companies using internally)
+❌ **Manufacturing QA systems** (production line integration)
+❌ **Commercial services** (SaaS, consulting, paid services)
+❌ **Internal business operations** (quality control, workflow automation)
+❌ **Industry-academia collaborations by for-profit companies**
+
+### Commercial Licensing:
+
+If you wish to use this software or its derivatives for commercial purposes, you must:
+
+1. Contact the copyright holder at: s.shiny.n.works@gmail.com
+2. Obtain explicit written permission
+3. Agree to appropriate compensation terms
+
+Unauthorized commercial use is strictly prohibited and will be subject to legal action.
+
+### Industry-Academia Collaboration Requirements:
+
+**For industry-academia collaborations by for-profit companies:**
+
+When for-profit companies wish to use this tool's functionality in industry-academia collaborative research, free use is NOT permitted. The ONLY condition for use is to meet the following requirements:
+
+1. **Include the developer (mohumohu neco) as a co-researcher**
+   - The developer must be invited as a co-researcher in the collaborative research project
+
+2. **Pay appropriate compensation**
+   - Provide appropriate compensation commensurate with the contribution (research funds, personnel costs, technical consulting fees, etc.)
+
+This is a legitimate requirement under the CC BY-NC 4.0 license and follows international open-source standards (similar to MongoDB, Qt, Elasticsearch).
+
+Free industry-academia collaboration use is NOT permitted. The developer's contributions must be properly evaluated and compensated as a mandatory condition.
+
+**産学連携研究の必須条件（日本語）:**
+
+営利企業が本ツールの機能を利用した産学連携研究を希望する場合、無償での利用は認められません。利用の唯一の条件として、以下の事項を必須とします：
+
+1. **開発者（mohumohu neco）を必ず共同研究者として迎え入れること**
+   - 産学連携研究プロジェクトにおいて、開発者を共同研究者として招聘すること
+
+2. **適切な対価を支払うこと**
+   - 貢献に見合った適切な対価（研究費、人件費、技術指導料等）を提供すること
+
+CC BY-NC 4.0ライセンスに基づく正当な権利として明記。無償での産学連携利用は認めず、開発者の貢献に対する適切な評価と対価支払いを必須条件とします。
+
+---
+
+## Attribution Requirements:
+
+When sharing or adapting this work, you must:
+
+1. Credit "mohumohu neco" as the original author
+2. Provide a link to the original repository: https://github.com/nyanyaco-ja/LFV-CPS
+3. Indicate if changes were made
+4. Include a reference to this license
+
+Example attribution:
+"Based on LFV-CPS by mohumohu neco (https://github.com/nyanyaco-ja/LFV-CPS), licensed under CC BY-NC 4.0"
