@@ -2,6 +2,80 @@ import sqlite3
 import pandas as pd
 import argparse
 import os
+import hashlib
+
+def calculate_sha256(file_path):
+    """ファイルのSHA-256ハッシュ値を計算"""
+    sha256_hash = hashlib.sha256()
+    with open(file_path, "rb") as f:
+        for byte_block in iter(lambda: f.read(4096), b""):
+            sha256_hash.update(byte_block)
+    return sha256_hash.hexdigest()
+
+def save_checksums(output_dir, file_list):
+    """チェックサムファイルを保存"""
+    checksums_path = os.path.join(output_dir, 'checksums_spatial_distribution.txt')
+    with open(checksums_path, 'w', encoding='utf-8') as f:
+        f.write("SHA-256 Checksums for Data Integrity Verification\n")
+        f.write("=" * 60 + "\n")
+        f.write(f"Generated: {pd.Timestamp.now().strftime('%Y-%m-%d %H:%M:%S')}\n")
+        f.write("=" * 60 + "\n\n")
+
+        for file_path in file_list:
+            if os.path.exists(file_path):
+                filename = os.path.basename(file_path)
+                hash_value = calculate_sha256(file_path)
+                f.write(f"SHA256({filename}) = {hash_value}\n")
+                print(f"✓ SHA256({filename}) = {hash_value}")
+
+    print(f"\n✓ Checksums saved to: {checksums_path}")
+    return checksums_path
+
+def save_script_manifest(output_dir, script_path):
+    """
+    分析スクリプトのハッシュ値を保存（再現性保証）
+
+    Parameters:
+    -----------
+    output_dir : str
+        出力ディレクトリ
+    script_path : str
+        実行中のスクリプトパス（通常は __file__）
+    """
+    manifest_path = os.path.join(output_dir, 'analysis_script_manifest.txt')
+
+    script_name = os.path.basename(script_path)
+    script_hash = calculate_sha256(script_path)
+
+    print(f"\n{'='*60}")
+    print("Recording analysis script for reproducibility...")
+    print(f"{'='*60}")
+
+    # 既存のマニフェストがあれば読み込む
+    existing_entries = []
+    if os.path.exists(manifest_path):
+        with open(manifest_path, 'r', encoding='utf-8') as f:
+            existing_entries = f.readlines()
+
+    # 新しいエントリを追加
+    with open(manifest_path, 'a', encoding='utf-8') as f:
+        # 初回のみヘッダーを書き込む
+        if not existing_entries:
+            f.write("=" * 80 + "\n")
+            f.write("ANALYSIS SCRIPT MANIFEST\n")
+            f.write("Complete Record of Analysis Scripts for Reproducibility\n")
+            f.write("=" * 80 + "\n\n")
+
+        f.write(f"[{pd.Timestamp.now().strftime('%Y-%m-%d %H:%M:%S')}]\n")
+        f.write(f"Script: {script_name}\n")
+        f.write(f"SHA-256: {script_hash}\n\n")
+
+    print(f"✓ Script: {script_name}")
+    print(f"✓ SHA-256: {script_hash}")
+    print(f"✓ Manifest saved to: {manifest_path}")
+    print(f"{'='*60}\n")
+
+    return manifest_path
 
 def analyze_spatial_distribution_db(db_path, output_dir, export_detailed_csv=False):
     """
@@ -18,6 +92,10 @@ def analyze_spatial_distribution_db(db_path, output_dir, export_detailed_csv=Fal
         If True, also export spatial_distribution_detailed.csv (large file, ~20GB)
         If False (default), only export aggregated summary (recommended)
     """
+    # Record analysis script before starting (for reproducibility)
+    os.makedirs(output_dir, exist_ok=True)
+    save_script_manifest(output_dir, __file__)
+
     print(f"Connecting to database at {db_path}...")
 
     if export_detailed_csv:
@@ -197,6 +275,15 @@ def analyze_spatial_distribution_db(db_path, output_dir, export_detailed_csv=Fal
         agg_csv_path = os.path.join(output_dir, 'spatial_distribution_analysis.csv')
         df_agg.to_csv(agg_csv_path, index=False)
         print(f"\n✓ Aggregated analysis results saved to: {agg_csv_path}")
+
+        # Calculate and save SHA-256 checksums for data integrity
+        print(f"\n{'='*60}")
+        print("Calculating SHA-256 checksums for data integrity...")
+        print(f"{'='*60}")
+        output_files = [agg_csv_path]
+        if export_detailed_csv and os.path.exists(detailed_csv_path):
+            output_files.append(detailed_csv_path)
+        save_checksums(output_dir, output_files)
 
         if export_detailed_csv:
             print("\n✓ Analysis complete! Both detailed and aggregated CSV files generated.")

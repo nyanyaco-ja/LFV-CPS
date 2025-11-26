@@ -90,6 +90,23 @@ python extract_catastrophic_blocks_db.py --db_path ground_truth_analysis.db --ou
 - 処理により画像構造が完全に崩壊したブロック
 - LFV（高SSIM+劣化）とは対極の現象
 
+### 6. 空間分布分析時
+
+```bash
+python analyze_spatial_distribution_db.py --db_path ground_truth_analysis.db --output_dir output
+```
+
+**生成されるファイル:**
+- `spatial_distribution_analysis.csv` - 画像別・境界/中心別の集計（軽量）
+- `spatial_distribution_detailed.csv` - 全ブロック詳細（オプション、約20GB）
+- `checksums_spatial_distribution.txt` - SHA-256チェックサム
+- `analysis_script_manifest.txt` - スクリプトハッシュ記録
+
+**詳細CSV生成（オプション）:**
+```bash
+python analyze_spatial_distribution_db.py --db_path ground_truth_analysis.db --output_dir output --export_detailed_csv
+```
+
 ## チェックサムファイルの形式
 
 ### 簡易版（`db_checksum.txt`, `checksums.txt`）
@@ -199,6 +216,7 @@ To verify complete reproducibility:
 - `extract_lfv_blocks_db.py` - LFVブロック抽出
 - `extract_perfect_ssim_blocks_db.py` - Perfect SSIM抽出
 - `extract_catastrophic_blocks_db.py` - 破綻モードブロック抽出
+- `analyze_spatial_distribution_db.py` - 空間分布分析
 - `analyze_delta_statistics.py` - Delta統計分析
 
 **マニフェストファイルの形式:**
@@ -218,6 +236,10 @@ Script: extract_perfect_ssim_blocks_db.py
 SHA-256: 9z8y7x6w5v4u3t2s...
 
 [2025-11-26 14:40:28]
+Script: analyze_spatial_distribution_db.py
+SHA-256: 5e6f7g8h9i0j1k2l...
+
+[2025-11-26 14:45:50]
 Script: analyze_delta_statistics.py
 SHA-256: 1a2b3c4d5e6f7g8h...
 ```
