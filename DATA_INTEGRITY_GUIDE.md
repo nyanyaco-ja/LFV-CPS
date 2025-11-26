@@ -129,6 +129,30 @@ FDC_i = |Delta_i| / Σ|Delta_j|
 - 中心ブロックのみを対象（境界効果を除外）
 - 主要な失敗要因を客観的に特定
 
+### 8. 破綻モード崩壊閾値分析（Threshold Analysis）
+
+```bash
+python analyze_catastrophic_thresholds.py --catastrophic_csv catastrophic_blocks.csv --all_blocks_csv all_blocks.csv --output_dir output
+```
+
+**生成されるファイル:**
+- `catastrophic_thresholds_summary.csv` - 全因子の最適閾値サマリー
+- `catastrophic_thresholds_report.md` - 工学的証明レポート
+- `checksums_catastrophic_thresholds.txt` - SHA-256チェックサム
+- `analysis_script_manifest.txt` - スクリプトハッシュ記録
+
+**分析内容:**
+- **ROC曲線分析**: 全10因子の最適閾値を計算
+- **Youden Index**: 感度 + 特異度 - 1 による最適化
+- **統計的検定**: Mann-Whitney U検定（p値）
+- **AUCランキング**: 判別性能の定量評価
+- **崩壊トリガー特定**: SSIM ≤ 0.01を引き起こす具体的閾値
+
+**工学的証明:**
+- ΔSharpness等の具体的な崩壊閾値を提示
+- 処理パラメータ最適化の指針
+- 破綻予測の判定基準
+
 ## チェックサムファイルの形式
 
 ### 簡易版（`db_checksum.txt`, `checksums.txt`）
@@ -240,6 +264,7 @@ To verify complete reproducibility:
 - `extract_catastrophic_blocks_db.py` - 破綻モードブロック抽出
 - `analyze_spatial_distribution_db.py` - 空間分布分析
 - `analyze_catastrophic_failure_factors.py` - 破綻モード主要因子分析（FDC）
+- `analyze_catastrophic_thresholds.py` - 破綻モード崩壊閾値分析
 - `analyze_delta_statistics.py` - Delta統計分析
 
 **マニフェストファイルの形式:**
