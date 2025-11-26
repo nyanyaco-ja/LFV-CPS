@@ -775,11 +775,16 @@ FROM local_comparison_metrics
 
 ```sql
 CASE
-  WHEN row = 0 OR row = max_row OR col = 0 OR col = max_col
+  WHEN row <= 1 OR row >= max_row - 1 OR col <= 1 OR col >= max_col - 1
   THEN 'boundary'
   ELSE 'center'
 END as block_type
 ```
+
+**境界定義（2ブロック層マージン）:**
+- 先頭2層: `row IN (0, 1)` または `col IN (0, 1)`
+- 末尾2層: `row IN (126, 127)` または `col IN (126, 127)` (128×128グリッドの場合)
+- マージン: 16ピクセル (2ブロック × 8ピクセル/ブロック)
 
 ### チャンク処理
 

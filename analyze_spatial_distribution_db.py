@@ -65,9 +65,9 @@ def analyze_spatial_distribution_db(db_path, output_dir, export_detailed_csv=Fal
                 (lcm.artifact_ringing_processed_block - lcm.artifact_ringing_original_block) as delta_artifact_ringing,
                 (lcm.low_freq_ratio_processed_block - lcm.low_freq_ratio_original_block) as delta_low_freq_ratio,
                 (lcm.high_freq_ratio_processed_block - lcm.high_freq_ratio_original_block) as delta_high_freq_ratio,
-                -- Classify block type
+                -- Classify block type (2-block margin: rows/cols 0,1 and 126,127)
                 CASE
-                    WHEN lcm.row = 0 OR lcm.row = ib.max_row OR lcm.col = 0 OR lcm.col = ib.max_col
+                    WHEN lcm.row <= 1 OR lcm.row >= ib.max_row - 1 OR lcm.col <= 1 OR lcm.col >= ib.max_col - 1
                     THEN 'boundary'
                     ELSE 'center'
                 END as block_type,
@@ -151,7 +151,7 @@ def analyze_spatial_distribution_db(db_path, output_dir, export_detailed_csv=Fal
                 lcm.model_id,
                 lcm.image_id,
                 CASE
-                    WHEN lcm.row = 0 OR lcm.row = ib.max_row OR lcm.col = 0 OR lcm.col = ib.max_col
+                    WHEN lcm.row <= 1 OR lcm.row >= ib.max_row - 1 OR lcm.col <= 1 OR lcm.col >= ib.max_col - 1
                     THEN 'boundary'
                     ELSE 'center'
                 END as block_type,

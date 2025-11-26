@@ -195,9 +195,9 @@ def extract_catastrophic_blocks_from_db(db_path, output_dir, ssim_threshold=0.01
                 lcm.artifact_ringing_processed_block,
                 lcm.low_freq_ratio_processed_block,
                 lcm.high_freq_ratio_processed_block,
-                -- Block type classification
+                -- Block type classification (2-block margin: rows/cols 0,1 and 126,127)
                 CASE
-                    WHEN lcm.row = 0 OR lcm.row = ib.max_row OR lcm.col = 0 OR lcm.col = ib.max_col
+                    WHEN lcm.row <= 1 OR lcm.row >= ib.max_row - 1 OR lcm.col <= 1 OR lcm.col >= ib.max_col - 1
                     THEN 'boundary'
                     ELSE 'center'
                 END as block_type
@@ -255,8 +255,8 @@ def extract_catastrophic_blocks_from_db(db_path, output_dir, ssim_threshold=0.01
                     GROUP BY model_id, image_id
                 )
                 SELECT
-                    SUM(CASE WHEN lcm.row = 0 OR lcm.row = ib.max_row OR lcm.col = 0 OR lcm.col = ib.max_col THEN 1 ELSE 0 END) as boundary_total,
-                    SUM(CASE WHEN NOT (lcm.row = 0 OR lcm.row = ib.max_row OR lcm.col = 0 OR lcm.col = ib.max_col) THEN 1 ELSE 0 END) as center_total
+                    SUM(CASE WHEN lcm.row <= 1 OR lcm.row >= ib.max_row - 1 OR lcm.col <= 1 OR lcm.col >= ib.max_col - 1 THEN 1 ELSE 0 END) as boundary_total,
+                    SUM(CASE WHEN NOT (lcm.row <= 1 OR lcm.row >= ib.max_row - 1 OR lcm.col <= 1 OR lcm.col >= ib.max_col - 1) THEN 1 ELSE 0 END) as center_total
                 FROM local_comparison_metrics lcm
                 INNER JOIN image_bounds ib ON lcm.model_id = ib.model_id AND lcm.image_id = ib.image_id
             """)

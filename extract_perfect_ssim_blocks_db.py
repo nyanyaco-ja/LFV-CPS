@@ -204,9 +204,9 @@ def extract_perfect_ssim_blocks_db(db_path, lfv_csv, output_dir):
                 lcm.artifact_ringing_original_block,
                 lcm.low_freq_ratio_original_block,
                 lcm.high_freq_ratio_original_block,
-                -- Block type classification
+                -- Block type classification (2-block margin: rows/cols 0,1 and 126,127)
                 CASE
-                    WHEN lcm.row = 0 OR lcm.row = ib.max_row OR lcm.col = 0 OR lcm.col = ib.max_col
+                    WHEN lcm.row <= 1 OR lcm.row >= ib.max_row - 1 OR lcm.col <= 1 OR lcm.col >= ib.max_col - 1
                     THEN 'boundary'
                     ELSE 'center'
                 END as block_type
