@@ -107,6 +107,28 @@ python analyze_spatial_distribution_db.py --db_path ground_truth_analysis.db --o
 python analyze_spatial_distribution_db.py --db_path ground_truth_analysis.db --output_dir output --export_detailed_csv
 ```
 
+### 7. 破綻モード主要因子分析（FDC分析）
+
+```bash
+python analyze_catastrophic_failure_factors.py --catastrophic_csv catastrophic_blocks.csv --output_dir output
+```
+
+**生成されるファイル:**
+- `catastrophic_fdc_by_block.csv` - ブロック別FDC詳細
+- `catastrophic_fdc_summary.csv` - 因子別統計サマリー
+- `catastrophic_dominant_factors.csv` - 支配因子分布
+- `catastrophic_fdc_report.md` - 包括的レポート
+- `checksums_catastrophic_fdc.txt` - SHA-256チェックサム
+- `analysis_script_manifest.txt` - スクリプトハッシュ記録
+
+**FDC（失敗支配係数）の定義:**
+```
+FDC_i = |Delta_i| / Σ|Delta_j|
+```
+- 各劣化因子の絶対値の寄与度（0～1）
+- 中心ブロックのみを対象（境界効果を除外）
+- 主要な失敗要因を客観的に特定
+
 ## チェックサムファイルの形式
 
 ### 簡易版（`db_checksum.txt`, `checksums.txt`）
@@ -217,6 +239,7 @@ To verify complete reproducibility:
 - `extract_perfect_ssim_blocks_db.py` - Perfect SSIM抽出
 - `extract_catastrophic_blocks_db.py` - 破綻モードブロック抽出
 - `analyze_spatial_distribution_db.py` - 空間分布分析
+- `analyze_catastrophic_failure_factors.py` - 破綻モード主要因子分析（FDC）
 - `analyze_delta_statistics.py` - Delta統計分析
 
 **マニフェストファイルの形式:**
@@ -238,6 +261,10 @@ SHA-256: 9z8y7x6w5v4u3t2s...
 [2025-11-26 14:40:28]
 Script: analyze_spatial_distribution_db.py
 SHA-256: 5e6f7g8h9i0j1k2l...
+
+[2025-11-26 14:43:15]
+Script: analyze_catastrophic_failure_factors.py
+SHA-256: 6f7g8h9i0j1k2l3m...
 
 [2025-11-26 14:45:50]
 Script: analyze_delta_statistics.py
