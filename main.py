@@ -513,21 +513,19 @@ class AnalysisModel:
 
     def run_catastrophic_threshold_analysis_model(self):
         """破綻モード崩壊閾値分析（ROC曲線・DB直接アクセス）を実行"""
-        if not self.db_path:
-            self.log_message("Error: Database path not set.\n")
+        if not self.current_ground_truth_output_dir:
+            self.log_message("Error: Ground truth analysis directory not set.\n")
             return 1, []
 
-        db_path = self.db_path
+        output_dir = self.current_ground_truth_output_dir
+
+        # DBパスを構築（フォルダ内のground_truth_analysis.db）
+        db_path = os.path.join(output_dir, 'ground_truth_analysis.db')
+
         if not os.path.exists(db_path):
             self.log_message(f"Error: Database not found: {db_path}\n")
+            self.log_message(f"Please ensure ground_truth_analysis.db exists in the analysis directory.\n")
             return 1, []
-
-        # Output directory
-        if not self.current_ground_truth_output_dir:
-            # デフォルトでDBと同じディレクトリに出力
-            output_dir = os.path.dirname(db_path)
-        else:
-            output_dir = self.current_ground_truth_output_dir
 
         self.log_message(f"Analyzing catastrophic failure thresholds (ROC Curve Analysis - DB Direct Access)...\n")
         self.log_message(f"Input:\n")
@@ -1749,27 +1747,34 @@ class App(tk.Tk):
         self.run_command_in_thread(self.model.run_catastrophic_fdc_analysis_model)
 
     def run_catastrophic_threshold_analysis(self):
-        """破綻モード崩壊閾値分析（ROC曲線・DB直接アクセス）を実行"""
-        # DBパスを取得
-        db_path = self.db_path.get().strip()
-
-        if not db_path:
-            from tkinter import messagebox
-            messagebox.showerror("エラー", "データベースパスが設定されていません。\n'DB Path'を設定してください。")
-            return
-
-        if not os.path.exists(db_path):
-            from tkinter import messagebox
-            messagebox.showerror("エラー", f"データベースが見つかりません:\n{db_path}")
-            return
-
-        # 出力ディレクトリ（オプション、自動検出可能）
+        """破綻モード崩壊閾値分析（ROC曲線・DB直接アクセス）を実行（フォルダ自動検出機能付き）"""
         analysis_dir = self.ground_truth_analysis_dir.get().strip()
+
+        # フォルダが設定されていない場合、最新フォルダを自動検出
+        if not analysis_dir:
+            latest_dir = self.find_latest_ground_truth_analysis_dir()
+            if latest_dir:
+                from tkinter import messagebox
+                response = messagebox.askyesnocancel(
+                    "フォルダ自動検出",
+                    f"以下の最新フォルダが見つかりました:\n\n{latest_dir}\n\nこのフォルダで実行しますか？"
+                )
+                if response is True:
+                    self.ground_truth_analysis_dir.set(latest_dir)
+                    analysis_dir = latest_dir
+                elif response is False:
+                    self.browse_ground_truth_analysis_dir()
+                    return
+                else:
+                    return
+            else:
+                from tkinter import messagebox
+                messagebox.showerror("エラー", "ground_truth_analysis_* フォルダが見つかりません。")
+                return
 
         # モデルにパラメータを設定
         self.model.set_parameters({
-            'db_path': db_path,
-            'current_ground_truth_output_dir': analysis_dir if analysis_dir else os.path.dirname(db_path)
+            'current_ground_truth_output_dir': analysis_dir
         })
 
         self.run_command_in_thread(self.model.run_catastrophic_threshold_analysis_model)

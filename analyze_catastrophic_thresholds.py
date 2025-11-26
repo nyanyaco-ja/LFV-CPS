@@ -180,21 +180,30 @@ def analyze_catastrophic_thresholds(db_path, output_dir):
     print()
 
     query = """
+    WITH image_bounds AS (
+        SELECT
+            model_id,
+            image_id,
+            MAX(row) as max_row,
+            MAX(col) as max_col
+        FROM local_comparison_metrics
+        GROUP BY model_id, image_id
+    )
     SELECT
         lcm.local_ssim,
-        lcm.delta_entropy,
-        lcm.delta_artifact_block,
-        lcm.delta_contrast,
-        lcm.delta_sharpness,
-        lcm.delta_texture,
-        lcm.delta_noise,
-        lcm.delta_edges,
-        lcm.delta_artifact_ringing,
-        lcm.delta_low_freq_ratio,
-        lcm.delta_high_freq_ratio
+        (lcm.entropy_processed_block - lcm.entropy_original_block) as delta_entropy,
+        (lcm.artifact_block_processed_block - lcm.artifact_block_original_block) as delta_artifact_block,
+        (lcm.contrast_processed_block - lcm.contrast_original_block) as delta_contrast,
+        (lcm.sharpness_processed_block - lcm.sharpness_original_block) as delta_sharpness,
+        (lcm.texture_processed_block - lcm.texture_original_block) as delta_texture,
+        (lcm.noise_processed_block - lcm.noise_original_block) as delta_noise,
+        (lcm.edges_processed_block - lcm.edges_original_block) as delta_edges,
+        (lcm.artifact_ringing_processed_block - lcm.artifact_ringing_original_block) as delta_artifact_ringing,
+        (lcm.low_freq_ratio_processed_block - lcm.low_freq_ratio_original_block) as delta_low_freq_ratio,
+        (lcm.high_freq_ratio_processed_block - lcm.high_freq_ratio_original_block) as delta_high_freq_ratio
     FROM local_comparison_metrics lcm
-    JOIN image_blocks ib ON lcm.image_id = ib.image_id
-    WHERE (lcm.row <= 1 OR lcm.row >= ib.max_row - 1 OR lcm.col <= 1 OR lcm.col >= ib.max_col - 1) = 0
+    JOIN image_bounds ib ON lcm.model_id = ib.model_id AND lcm.image_id = ib.image_id
+    WHERE NOT (lcm.row <= 1 OR lcm.row >= ib.max_row - 1 OR lcm.col <= 1 OR lcm.col >= ib.max_col - 1)
     """
 
     df_all = pd.read_sql_query(query, conn)
